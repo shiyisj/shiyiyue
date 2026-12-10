@@ -16,8 +16,8 @@
 <meta name="twitter:title" content="十一月" />
 <meta name="twitter:description" content="十一月 · 我的起始页" />
 <link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml" />
-<link rel="stylesheet" href="assets/css/style.css?v=20261210p" />
-<link rel="stylesheet" href="assets/css/home.css?v=20261210p" />
+<link rel="stylesheet" href="assets/css/style.css?v=20261210q" />
+<link rel="stylesheet" href="assets/css/home.css?v=20261210q" />
 </head>
 <body>
 
@@ -72,39 +72,16 @@
 
     <nav class="toolbar" id="toolbar" aria-label="快捷链接"></nav>
 
-    <div class="panels">
-
-      <section class="memo" id="memo">
-        <header class="memo__head">
-          <h2 class="memo__title">备忘录</h2>
-          <span class="memo__hint" id="memo-hint"></span>
-          <button class="icon-btn icon-btn--sm" id="memo-add" type="button" aria-label="新建一条" title="新建一条">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14" /></svg>
-          </button>
-        </header>
-        <div class="memo__list" id="memo-list"></div>
-      </section>
-
-      <section class="cal" id="cal" aria-label="日历">
-        <header class="cal__head">
-          <h2 class="cal__title">日历</h2>
-          <div class="cal__nav">
-            <button class="cal__btn" id="cal-prev" type="button" aria-label="上个月" title="上个月">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 6-6 6 6 6" /></svg>
-            </button>
-            <button class="cal__month" id="cal-month" type="button" title="回到本月">—</button>
-            <button class="cal__btn" id="cal-next" type="button" aria-label="下个月" title="下个月">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6" /></svg>
-            </button>
-          </div>
-        </header>
-        <div class="cal__week" aria-hidden="true">
-          <span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span class="is-weekend">六</span><span class="is-weekend">日</span>
-        </div>
-        <div class="cal__grid" id="cal-grid"></div>
-      </section>
-
-    </div>
+    <section class="memo" id="memo">
+      <header class="memo__head">
+        <h2 class="memo__title">备忘录</h2>
+        <span class="memo__hint" id="memo-hint"></span>
+        <button class="icon-btn icon-btn--sm" id="memo-add" type="button" aria-label="新建一条" title="新建一条">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14" /></svg>
+        </button>
+      </header>
+      <div class="memo__list" id="memo-list"></div>
+    </section>
 
   </div>
 
@@ -161,15 +138,15 @@
 
       <section class="set" id="set-links">
         <h3>快捷链接</h3>
-        <p class="set__hint">分「学习工作」和「娱乐」两个板块，首页各占一行。点各板块的「添加」可以往对应板块里加。</p>
+        <p class="set__hint">分「学习」和「娱乐」两个板块，首页各占一行。点各板块的「添加」可以往对应板块里加。</p>
 
         <div class="link-block">
-          <h4 class="link-block__title">学习工作</h4>
+          <h4 class="link-block__title">学习</h4>
           <div class="link-list" id="link-list-work"></div>
           <div class="set__stack">
             <input class="input" id="link-name-work" placeholder="名称，如 豆包" />
             <input class="input" id="link-url-work" placeholder="https://…" />
-            <button class="btn btn--sm" type="button" data-add-group="work">添加到学习工作</button>
+            <button class="btn btn--sm" type="button" data-add-group="work">添加到学习</button>
           </div>
         </div>
 
@@ -234,11 +211,11 @@
   </aside>
 </div>
 
-<script src="assets/js/crypto.js?v=20261210p" defer></script>
-<script src="assets/js/scene.js?v=20261210p" defer></script>
-<script src="assets/js/bg.js?v=20261210p" defer></script>
-<script src="assets/js/fx.js?v=20261210p" defer></script>
-<script src="assets/js/home.js?v=20261210p" defer></script>
-<script src="assets/js/memo-sync.js?v=20261210p" defer></script>
+<script src="assets/js/crypto.js?v=20261210q" defer></script>
+<script src="assets/js/scene.js?v=20261210q" defer></script>
+<script src="assets/js/bg.js?v=20261210q" defer></script>
+<script src="assets/js/fx.js?v=20261210q" defer></script>
+<script src="assets/js/home.js?v=20261210q" defer></script>
+<script src="assets/js/memo-sync.js?v=20261210q" defer></script>
 </body>
 </html>
