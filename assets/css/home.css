@@ -824,6 +824,23 @@ body[data-bg="mountain"] .veil {
   background: var(--scene-bg) center / cover no-repeat;
 }
 
+.bg-status {
+  margin: 2px 0 0 !important;
+  min-height: 1.2em;
+}
+
+.bg-status.is-ok {
+  color: #9fdcbd !important;
+}
+
+.bg-status.is-err {
+  color: #ffb3b3 !important;
+}
+
+.bg-status.is-warn {
+  color: #ffd9a0 !important;
+}
+
 .bg-card__name {
   position: absolute;
   left: 0;
@@ -866,6 +883,28 @@ body[data-bg="mountain"] .veil {
   height: 11px;
 }
 
+.bg-card__del.is-armed {
+  width: auto;
+  padding: 0 7px;
+  opacity: 1;
+  background: rgba(200, 60, 60, 0.92);
+  font-size: 10px;
+  letter-spacing: 0.02em;
+}
+
+.bg-card__del-txt {
+  font-size: 10px;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+/* 触屏没有 hover，删除按钮直接常显 */
+@media (hover: none) {
+  .bg-card__del {
+    opacity: 0.94;
+  }
+}
+
 .set__row {
   display: flex;
   gap: 8px;
@@ -900,7 +939,7 @@ body[data-bg="mountain"] .veil {
 .bg-card__tag {
   position: absolute;
   left: 5px;
-  bottom: 5px;
+  top: 5px;
   padding: 1px 5px;
   border-radius: 5px;
   font-size: 9px;
