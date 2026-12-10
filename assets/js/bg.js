@@ -135,6 +135,13 @@ WB.bg = (function () {
     return repoImages;
   }
 
+  /** 卡片上显示的名字：上传图按时间戳转成「12-10 20:29」，其它退回原文件名 */
+  function repoDisplayName(fileName) {
+    const m = /^bg-(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})(\d{2})/.exec(fileName);
+    if (m) return `${+m[2]}-${+m[3]} ${m[4]}:${m[5]}`;
+    return fileName.replace(/\.[^.]+$/, "").slice(0, 14);
+  }
+
   /** 拉取仓库目录；force 为 true 时忽略缓存 */
   async function loadRepoImages(force) {
     const conf = ghConf();
@@ -164,7 +171,7 @@ WB.bg = (function () {
         .filter((f) => f.type === "file" && /\.(jpe?g|png|webp|gif|avif)$/i.test(f.name))
         .map((f) => ({
           id: "repo:" + f.path,
-          name: f.name.replace(/\.[^.]+$/, "").slice(0, 14),
+          name: repoDisplayName(f.name),
           type: "repo",
           path: f.path,
           size: f.size || 0,
@@ -177,39 +184,80 @@ WB.bg = (function () {
   }
 
   /** 把本地图片压好之后直接写进仓库，两端从此共用这一份 */
+  /** 原样读成 base64，不经过 canvas，画质和尺寸都保持原图 */
+  function fileToBase64(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const s = String(reader.result || "");
+        const i = s.indexOf(",");
+        resolve(i >= 0 ? s.slice(i + 1) : "");
+      };
+      reader.onerror = () => reject(new Error("读取图片失败，换一张试试"));
+      reader.readAsDataURL(file);
+    });
+  }
+
   async function uploadRepoImage(file) {
     const conf = ghConf();
     if (!conf) throw new Error("需要先在「云同步」里配置仓库和 Token");
     if (!file || !/^image\//.test(file.type)) throw new Error("请选择图片文件");
 
-    const dataUrl = await blobToDataURL(file, 1280);
-    const base64 = String(dataUrl).split(",")[1] || "";
-    if (!base64) throw new Error("图片压缩失败，换一张试试");
+    const EXT = {
+      "image/jpeg": "jpg",
+      "image/png": "png",
+      "image/webp": "webp",
+      "image/gif": "gif",
+      "image/avif": "avif",
+    };
+    const ext = EXT[file.type];
+    if (!ext) throw new Error("只支持 jpg / png / webp / gif / avif");
+
+    // 原图直传，不压缩；GitHub 接口对单文件有上限，先拦住过大的
+    const MAX = 25 * 1024 * 1024;
+    if (file.size > MAX) {
+      throw new Error(`图片 ${(file.size / 1024 / 1024).toFixed(1)}MB，超过 25MB 上限，先压一下再传`);
+    }
+
+    const base64 = await fileToBase64(file);
+    if (!base64) throw new Error("读取图片失败，换一张试试");
 
     const d = new Date();
     const pad = (n) => String(n).padStart(2, "0");
     const stamp =
       d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + "-" +
       pad(d.getHours()) + pad(d.getMinutes()) + pad(d.getSeconds());
-    const name = `bg-${stamp}.jpg`;
-    const path = REPO_DIR + "/" + name;
 
-    const res = await fetch(repoApi(conf, `/contents/${path}`), {
-      method: "PUT",
-      headers: { ...ghHeaders(conf), "Content-Type": "application/json" },
-      body: JSON.stringify({
-        message: `bg: add ${name}`,
-        content: base64,
-        branch: conf.branch || "main",
-      }),
-    });
-    if (!res.ok) {
+    let lastErr = null;
+
+    // 同名文件或分支被别的提交推进时，GitHub 会拒绝；换一个名字重试即可
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const suffix = attempt === 0 ? "" : "-" + Math.random().toString(36).slice(2, 5);
+      const name = `bg-${stamp}${suffix}.${ext}`;
+      const path = REPO_DIR + "/" + name;
+
+      const res = await fetch(repoApi(conf, `/contents/${path}`), {
+        method: "PUT",
+        headers: { ...ghHeaders(conf), "Content-Type": "application/json" },
+        body: JSON.stringify({
+          message: `bg: add ${name}`,
+          content: base64,
+          branch: conf.branch || "main",
+        }),
+      });
+
+      if (res.ok) {
+        await loadRepoImages(true);
+        return find("repo:" + path);
+      }
+
       const j = await res.json().catch(() => ({}));
-      throw new Error(j.message || "上传失败 " + res.status);
+      lastErr = new Error(j.message || "上传失败 " + res.status);
+      if (!/is at .* but expected|sha|already exists|conflict/i.test(j.message || "")) break;
+      await new Promise((r) => setTimeout(r, 700 * (attempt + 1)));
     }
 
-    await loadRepoImages(true);
-    return find("repo:" + path);
+    throw lastErr || new Error("上传失败");
   }
 
   /** 从仓库里删掉一张图：先取 sha，再 DELETE */
