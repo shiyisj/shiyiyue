@@ -7,8 +7,8 @@
 <meta name="description" content="十一月 · 我的起始页" />
 <meta name="theme-color" content="#0b1519" />
 <link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml" />
-<link rel="stylesheet" href="assets/css/style.css?v=20261210f" />
-<link rel="stylesheet" href="assets/css/home.css?v=20261210f" />
+<link rel="stylesheet" href="assets/css/style.css?v=20261210g" />
+<link rel="stylesheet" href="assets/css/home.css?v=20261210g" />
 </head>
 <body>
 
@@ -165,7 +165,7 @@
     <div class="sheet__body">
       <section class="set">
         <h3>备忘录云同步</h3>
-        <p class="set__hint">把备忘录加密后存进你的 GitHub 仓库，手机和电脑就能互通。密码只用于加密，不会上传。</p>
+        <p class="set__hint">把备忘录加密后存进你的 GitHub 仓库，手机和电脑就能互通。密码只用于加密，不会上传；每台设备只需输一次，之后打开页面自动同步。</p>
         <div class="set__stack">
           <input class="input" id="sync-repo" placeholder="仓库 owner/repo" />
           <input class="input" id="sync-branch" placeholder="分支，默认 main" />
@@ -178,16 +178,17 @@
           <button class="btn btn--sm btn--ghost" type="button" id="sync-off">关闭</button>
         </div>
         <p class="set__hint sync-status" id="sync-status"></p>
+        <p class="set__hint sync-device" id="sync-device" hidden><span class="sync-device__dot" aria-hidden="true"></span>本机已记住密钥 · 打开页面自动同步</p>
       </section>
     </div>
   </aside>
 </div>
 
-<script src="assets/js/crypto.js?v=20261210f" defer></script>
-<script src="assets/js/scene.js?v=20261210f" defer></script>
-<script src="assets/js/bg.js?v=20261210f" defer></script>
-<script src="assets/js/fx.js?v=20261210f" defer></script>
-<script src="assets/js/home.js?v=20261210f" defer></script>
-<script src="assets/js/memo-sync.js?v=20261210f" defer></script>
+<script src="assets/js/crypto.js?v=20261210g" defer></script>
+<script src="assets/js/scene.js?v=20261210g" defer></script>
+<script src="assets/js/bg.js?v=20261210g" defer></script>
+<script src="assets/js/fx.js?v=20261210g" defer></script>
+<script src="assets/js/home.js?v=20261210g" defer></script>
+<script src="assets/js/memo-sync.js?v=20261210g" defer></script>
 </body>
 </html>

@@ -1098,6 +1098,24 @@ body[data-bg="mountain"] .veil {
   color: #ffb3b3 !important;
 }
 
+.sync-device:not([hidden]) {
+  display: flex !important;
+  align-items: center;
+  gap: 6px;
+  margin: 4px 0 0 !important;
+  color: #9fdcbd !important;
+  opacity: 0.85;
+}
+
+.sync-device__dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #6fdc9f;
+  box-shadow: 0 0 0 3px rgba(111, 220, 159, 0.16);
+  flex: none;
+}
+
 /* ---------------- 表单控件（首页自带一份） ---------------- */
 
 .input {

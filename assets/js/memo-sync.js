@@ -9,6 +9,7 @@
   const $ = (id) => document.getElementById(id);
 
   const CONF_KEY = "wb_memo_sync_conf_v1";
+  const KEY_STORE = "wb_memo_sync_key_v1"; // 本机记住的密钥（免密自动同步）
   const ADMIN_CFG = "wb_admin_cfg_v1";
   const DOC_PATH = "data/memo-share.json";
   const PULL_MS = 30000;          // 30 秒轮询（原 15 秒，手机省电省流量）
@@ -52,11 +53,46 @@
     try { localStorage.setItem(k, JSON.stringify(v)); } catch {}
   }
 
+  /* ---- 本机密钥：输入一次密码后长期记住，之后打开页面自动同步 ---- */
+
+  function saveKey() {
+    if (!key || !C) return;
+    C.exportKey(key).then((raw) => {
+      writeJSON(KEY_STORE, { keyB64: raw, saltB64: conf ? conf.saltB64 : null });
+      syncDeviceHint();
+    }).catch(() => {});
+  }
+
+  function forgetKey() {
+    try { localStorage.removeItem(KEY_STORE); } catch {}
+    syncDeviceHint();
+  }
+
+  function hasSavedKey() {
+    const k = readJSON(KEY_STORE, null);
+    return !!(k && k.keyB64);
+  }
+
+  function syncDeviceHint() {
+    const el = $("sync-device");
+    if (el) el.hidden = !hasSavedKey();
+  }
+
+  /** 新设备上猜一下仓库：owner.github.io/repo → owner/repo */
+  function guessRepo() {
+    try {
+      const m = /^([\w-]+)\.github\.io$/i.exec(location.hostname);
+      if (!m) return "";
+      const seg = location.pathname.split("/").filter(Boolean)[0];
+      return m[1] + "/" + (seg || m[1] + ".github.io");
+    } catch { return ""; }
+  }
+
   function fillForm() {
     const admin = readJSON(ADMIN_CFG, null) || {};
     const saved = readJSON(CONF_KEY, null) || {};
     const set = (id, val) => { const el = $(id); if (el) el.value = val || ""; };
-    set("sync-repo", saved.repo || admin.repo || "");
+    set("sync-repo", saved.repo || admin.repo || guessRepo());
     set("sync-branch", saved.branch || admin.branch || "main");
     set("sync-token", saved.token || admin.token || "");
   }
@@ -161,7 +197,8 @@
 
   /** 真正写回：加密 + PUT */
   async function doPush() {
-    if (!active || !key || busy) return;
+    if (!active || !key) return;
+    if (busy) { pushTimer = setTimeout(doPush, 1500); return; } // 正在同步，稍后重试，避免丢改动
     busy = true;
     try {
       const memos = currentMemos();
@@ -193,9 +230,24 @@
       }
       if (got.sha && got.sha === lastSha && !manual) return; // 无变化，省掉解密和渲染
 
-      const plain = await C.open(key, got.doc.iv, got.doc.ct);
+      let plain;
+      try {
+        plain = await C.open(key, got.doc.iv, got.doc.ct);
+      } catch {
+        // 解不开：本机密钥已失效（别处改过密码）
+        active = false;
+        key = null;
+        lastSha = null;
+        clearInterval(pullTimer);
+        forgetKey();
+        writeJSON(CONF_KEY, { repo: conf.repo, branch: conf.branch, token: conf.token });
+        status("同步密码已在其他设备变更，请重新输入密码", "err");
+        return;
+      }
+
       const memos = Array.isArray(plain && plain.memos) ? plain.memos : [];
       lastSha = got.sha || null;
+      if (got.doc.salt) conf.saltB64 = got.doc.salt; // 保持盐与云端一致
 
       if (editing) {
         pendingRemote = memos;   // 等输入结束再套用，避免打断手机打字
@@ -265,14 +317,19 @@
     const form = getForm();
     if (!/^[\w.-]+\/[\w.-]+$/.test(form.repo)) return status("仓库格式应为 owner/repo", "err");
     if (!form.token) return status("请填 GitHub Token", "err");
-    if (!form.password) return status("请填同步密码（用于加密，不会上传）", "err");
     if (!C) return status("加密组件未加载", "err");
+    if (!form.password) {
+      // 本机已经记住密钥：不用再输密码，直接恢复同步
+      if (hasSavedKey()) { status("正在用本机密钥恢复同步…"); return restore(); }
+      return status("请填同步密码（用于加密，不会上传）", "err");
+    }
 
     status("正在解锁…");
     try {
       conf = { repo: form.repo, branch: form.branch, token: form.token, saltB64: null };
       const got = await unlock(form.password);
       writeJSON(CONF_KEY, { repo: conf.repo, branch: conf.branch, token: conf.token });
+      saveKey();            // 记住密钥：这台设备以后不用再输密码
       active = true;
       const pw = $("sync-password");
       if (pw) pw.value = "";
@@ -298,10 +355,43 @@
   function disable() {
     active = false;
     key = null;
+    lastSha = null;
+    pendingRemote = null;
     clearInterval(pullTimer);
     clearTimeout(pushTimer);
     localStorage.removeItem(CONF_KEY);
+    forgetKey();           // 同时清掉本机记住的密钥
     status("已关闭云同步（备忘录仍在本机）");
+  }
+
+  /**
+   * 打开页面时自动恢复：本机存过密钥就直接用，不再要求输入密码。
+   * 密钥解不开云端文件时会自动作废并提示重新输入密码。
+   */
+  async function restore() {
+    const saved = readJSON(CONF_KEY, null);
+    const stored = readJSON(KEY_STORE, null);
+    if (!saved || !saved.repo || !saved.token || !stored || !stored.keyB64) return;
+    if (!C) return;
+
+    try {
+      conf = {
+        repo: saved.repo,
+        branch: saved.branch || "main",
+        token: saved.token,
+        saltB64: stored.saltB64 || null,
+      };
+      key = await C.importKey(stored.keyB64);
+      active = true;
+      status("正在自动同步…");
+      await pull(true);        // 立刻拉一次，把云端备忘录取回来
+      if (active) startPull();
+    } catch (e) {
+      active = false;
+      key = null;
+      forgetKey();
+      status("自动同步失败，请重新输入密码", "err");
+    }
   }
 
   /* ---------------- 面板切换 ---------------- */
@@ -352,7 +442,11 @@
 
   const saved = readJSON(CONF_KEY, null);
   fillForm();
-  if (saved && saved.repo && saved.token) {
+  syncDeviceHint();
+  if (hasSavedKey()) {
+    // 这台设备已经解锁过，直接自动同步，不用再输密码
+    restore();
+  } else if (saved && saved.repo && saved.token) {
     status("已保存配置，输入同步密码点「开启同步」继续");
   }
 })();
