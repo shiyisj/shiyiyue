@@ -171,6 +171,8 @@ body[data-bg="mountain"] .veil {
   font-family: var(--font-hand);
   font-size: 14.5px;
   font-weight: 700;
+  /* 楷体没有粗体字重，用描边补出加粗的观感 */
+  -webkit-text-stroke: 0.6px currentColor;
   line-height: 1;
   letter-spacing: 0;
   white-space: nowrap;
