@@ -255,7 +255,7 @@ WB.bg = (function () {
       const objUrl = URL.createObjectURL(blob);
       img.onload = () => {
         try {
-          const limit = maxSide || 1600;
+          const limit = maxSide || 1280;
           const scale = Math.min(1, limit / Math.max(img.width, img.height));
           const w = Math.max(1, Math.round(img.width * scale));
           const h = Math.max(1, Math.round(img.height * scale));
@@ -264,7 +264,7 @@ WB.bg = (function () {
           cv.height = h;
           const ctx = cv.getContext("2d");
           ctx.drawImage(img, 0, 0, w, h);
-          resolve(cv.toDataURL("image/jpeg", 0.82));
+          resolve(cv.toDataURL("image/jpeg", 0.8));
         } catch (e) {
           reject(e);
         } finally {
