@@ -724,6 +724,14 @@ body[data-bg="mountain"] .veil {
   padding: 4px 20px 28px;
 }
 
+.sheet__ver {
+  margin: 22px 0 4px;
+  text-align: center;
+  font-size: 10.5px;
+  letter-spacing: 0.08em;
+  color: rgba(240, 247, 244, 0.28);
+}
+
 .set {
   padding: 18px 0;
   border-bottom: 1px solid rgba(255, 255, 255, 0.07);
@@ -734,11 +742,25 @@ body[data-bg="mountain"] .veil {
 }
 
 .set h3 {
+  position: relative;
   margin: 0 0 6px;
+  padding-left: 11px;
   font-size: 13px;
   font-weight: 500;
   letter-spacing: 0.06em;
   color: #fff;
+}
+
+.set h3::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 3px;
+  height: 13px;
+  border-radius: 2px;
+  transform: translateY(-50%);
+  background: linear-gradient(180deg, #a6e0c6, rgba(166, 224, 198, 0.25));
 }
 
 .set__hint {
@@ -750,7 +772,7 @@ body[data-bg="mountain"] .veil {
 
 .bg-grid {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
   gap: 10px;
   margin-bottom: 14px;
 }
@@ -983,8 +1005,25 @@ body[data-bg="mountain"] .veil {
 }
 
 .set-entry__text strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
   font-size: 13px;
   font-weight: 500;
+}
+
+.set-entry__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #6fdc9f;
+  box-shadow: 0 0 0 3px rgba(111, 220, 159, 0.16);
+  animation: dot-pulse 2.4s ease-in-out infinite;
+}
+
+@keyframes dot-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.45; }
 }
 
 .set-entry__text small {
@@ -999,10 +1038,26 @@ body[data-bg="mountain"] .veil {
   opacity: 0.5;
 }
 
+#sync-sheet .sheet__head {
+  position: relative;
+  display: flex;
+  justify-content: space-between;
+}
+
+#sync-sheet .sheet__head h2 {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
 .sync-back {
+  justify-self: start;
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 3px;
   border: none;
   background: transparent;
   color: rgba(240, 247, 244, 0.7);

@@ -38,6 +38,8 @@
         ? (msg || "已开启 · 跨设备同步中")
         : "让手机和电脑共享备忘录";
     }
+    const dot = $("sync-dot");
+    if (dot) dot.hidden = !active;
   }
 
   function readJSON(k, fallback) {
