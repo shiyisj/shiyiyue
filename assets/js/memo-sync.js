@@ -404,7 +404,13 @@
         status("已同步 · " + (manual ? "刚刚" : lastSyncAt), "ok");
         return;
       }
-      if (got.sha && got.sha === lastSha && !manual) return; // 无变化，省掉解密和渲染
+      if (got.sha && got.sha === lastSha && !manual) {
+        // 云端没变化，但这一轮确实核对过了，时间要往前走，否则看起来像同步停了
+        lastSyncAt = hhmm();
+        renderDiag();
+        status("已同步 · " + lastSyncAt, "ok");
+        return;
+      }
 
       let plain;
       try {
