@@ -438,10 +438,33 @@ body[data-bg="mountain"] .veil {
 
 .toolbar {
   display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+  width: fit-content;
+  max-width: 100%;
+}
+
+.tb-group {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.tb-group__label {
+  flex: none;
+  width: 52px;
+  text-align: right;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  color: rgba(255, 255, 255, 0.42);
+  user-select: none;
+}
+
+.tb-row {
+  display: flex;
   flex-wrap: wrap;
-  justify-content: center;
   gap: 4px;
-  max-width: 700px;
 }
 
 .tile {
@@ -552,6 +575,151 @@ body[data-bg="mountain"] .veil {
   gap: 10px;
   padding: 11px 12px 11px 18px;
   border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+/* ---------------- 备忘录 + 日历 双栏 ---------------- */
+
+.panels {
+  display: grid;
+  grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+  gap: 14px;
+  width: min(780px, 100%);
+  align-items: stretch;
+}
+
+.panels .memo {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+.panels .memo__list {
+  flex: 1;
+  max-height: 260px;
+}
+
+.cal {
+  border-radius: 18px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0) 45%),
+    rgba(8, 18, 22, 0.6);
+  backdrop-filter: blur(20px) saturate(130%);
+  -webkit-backdrop-filter: blur(20px) saturate(130%);
+  box-shadow: 0 24px 60px -28px rgba(0, 0, 0, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  overflow: hidden;
+  padding-bottom: 12px;
+}
+
+.cal__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 11px 10px 9px 16px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.cal__title {
+  margin: 0;
+  font-size: 12.5px;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  color: #fff;
+}
+
+.cal__nav {
+  display: flex;
+  align-items: center;
+  gap: 1px;
+}
+
+.cal__btn {
+  width: 22px;
+  height: 22px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: rgba(240, 247, 244, 0.45);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: background-color 0.15s var(--ease), color 0.15s var(--ease);
+}
+
+.cal__btn:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+}
+
+.cal__btn svg {
+  width: 13px;
+  height: 13px;
+}
+
+.cal__month {
+  border: none;
+  background: transparent;
+  padding: 2px 5px;
+  border-radius: 6px;
+  color: rgba(240, 247, 244, 0.72);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.15s var(--ease), color 0.15s var(--ease);
+}
+
+.cal__month:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+}
+
+.cal__week,
+.cal__grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  padding: 0 10px;
+}
+
+.cal__week {
+  margin: 9px 0 3px;
+}
+
+.cal__week span {
+  text-align: center;
+  font-size: 10px;
+  letter-spacing: 0.02em;
+  color: rgba(255, 255, 255, 0.34);
+}
+
+.cal__week .is-weekend {
+  color: rgba(255, 255, 255, 0.22);
+}
+
+.cal__grid {
+  gap: 2px 0;
+}
+
+.cal__day {
+  height: 26px;
+  display: grid;
+  place-items: center;
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  color: rgba(240, 247, 244, 0.86);
+  border-radius: 8px;
+}
+
+.cal__day.is-out {
+  color: rgba(240, 247, 244, 0.18);
+}
+
+.cal__day.is-today {
+  background: rgba(126, 214, 232, 0.2);
+  box-shadow: inset 0 0 0 1px rgba(126, 214, 232, 0.45);
+  color: #fff;
+  font-weight: 600;
 }
 
 .memo__title {
@@ -964,6 +1132,29 @@ body[data-bg="mountain"] .veil {
   margin-bottom: 12px;
 }
 
+.link-block {
+  margin-top: 14px;
+}
+
+.link-block__title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 7px;
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  color: rgba(255, 255, 255, 0.66);
+}
+
+.link-block__title::before {
+  content: "";
+  width: 3px;
+  height: 11px;
+  border-radius: 2px;
+  background: rgba(126, 214, 232, 0.5);
+}
+
 .link-row {
   display: flex;
   align-items: center;
@@ -1302,6 +1493,14 @@ body[data-bg="mountain"] .veil {
 
 /* ---------------- 响应式 ---------------- */
 
+@media (max-width: 760px) {
+  .panels {
+    grid-template-columns: 1fr;
+    gap: 12px;
+    width: 100%;
+  }
+}
+
 @media (max-width: 640px) {
   .home {
     padding: 18px 16px 14px;
@@ -1344,7 +1543,26 @@ body[data-bg="mountain"] .veil {
   }
 
   .toolbar {
-    gap: 0;
+    gap: 8px;
+    width: 100%;
+    align-items: center;
+  }
+
+  .tb-group {
+    flex-direction: column;
+    gap: 2px;
+    align-items: center;
+  }
+
+  .tb-group__label {
+    width: auto;
+    text-align: center;
+    font-size: 10.5px;
+    letter-spacing: 0.08em;
+  }
+
+  .tb-row {
+    justify-content: center;
   }
 
   .tile {
