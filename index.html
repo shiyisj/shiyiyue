@@ -16,8 +16,8 @@
 <meta name="twitter:title" content="十一月" />
 <meta name="twitter:description" content="十一月 · 我的起始页" />
 <link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml" />
-<link rel="stylesheet" href="assets/css/style.css?v=20261210k" />
-<link rel="stylesheet" href="assets/css/home.css?v=20261210k" />
+<link rel="stylesheet" href="assets/css/style.css?v=20261210l" />
+<link rel="stylesheet" href="assets/css/home.css?v=20261210l" />
 </head>
 <body>
 
@@ -119,17 +119,20 @@
 
       <section class="set" id="set-bg">
         <h3>背景</h3>
-        <p class="set__hint">每次刷新随机换一张。点一下立即切换。</p>
+        <p class="set__hint">每次刷新随机换一张，点一下立即切换。把图片放进仓库 <code>assets/img/bg/</code> 就会自动出现在这里，电脑和手机共用同一份。</p>
         <div class="bg-grid" id="bg-grid"></div>
 
         <div class="set__row">
           <input class="input" id="bg-url" placeholder="粘贴图片链接 https://…" />
           <button class="btn btn--sm" type="button" id="bg-add-url">添加</button>
         </div>
-        <label class="btn btn--sm btn--ghost set__file">
-          上传本地图片
-          <input type="file" id="bg-file" accept="image/*" hidden />
-        </label>
+        <div class="set__row">
+          <label class="btn btn--sm btn--ghost set__file">
+            上传图片
+            <input type="file" id="bg-file" accept="image/*" hidden />
+          </label>
+          <button class="btn btn--sm btn--ghost" type="button" id="bg-refresh">刷新图库</button>
+        </div>
       </section>
 
       <section class="set" id="set-links">
@@ -194,11 +197,11 @@
   </aside>
 </div>
 
-<script src="assets/js/crypto.js?v=20261210k" defer></script>
-<script src="assets/js/scene.js?v=20261210k" defer></script>
-<script src="assets/js/bg.js?v=20261210k" defer></script>
-<script src="assets/js/fx.js?v=20261210k" defer></script>
-<script src="assets/js/home.js?v=20261210k" defer></script>
-<script src="assets/js/memo-sync.js?v=20261210k" defer></script>
+<script src="assets/js/crypto.js?v=20261210l" defer></script>
+<script src="assets/js/scene.js?v=20261210l" defer></script>
+<script src="assets/js/bg.js?v=20261210l" defer></script>
+<script src="assets/js/fx.js?v=20261210l" defer></script>
+<script src="assets/js/home.js?v=20261210l" defer></script>
+<script src="assets/js/memo-sync.js?v=20261210l" defer></script>
 </body>
 </html>
