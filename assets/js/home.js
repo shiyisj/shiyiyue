@@ -40,12 +40,17 @@
     }
   }
 
+  const GROUPS = [
+    { id: "work", label: "学习工作" },
+    { id: "fun", label: "娱乐" },
+  ];
+
   const DEFAULT_LINKS = [
-    { name: "豆包", url: "https://www.doubao.com/chat/" },
-    { name: "DeepSeek", url: "https://chat.deepseek.com/" },
-    { name: "GitHub", url: "https://github.com/" },
-    { name: "哔哩哔哩", url: "https://www.bilibili.com/" },
-    { name: "知乎", url: "https://www.zhihu.com/" },
+    { name: "豆包", url: "https://www.doubao.com/chat/", group: "work" },
+    { name: "DeepSeek", url: "https://chat.deepseek.com/", group: "work" },
+    { name: "GitHub", url: "https://github.com/", group: "work" },
+    { name: "知乎", url: "https://www.zhihu.com/", group: "work" },
+    { name: "哔哩哔哩", url: "https://www.bilibili.com/", group: "fun" },
   ];
 
   const ENGINES = {
@@ -53,8 +58,20 @@
     google: { label: "Google", url: "https://www.google.com/search?q=" },
   };
 
-  let links = readJSON(KEY.links, null);
-  if (!Array.isArray(links) || !links.length) links = DEFAULT_LINKS.slice();
+  /** 旧数据没有 group 字段，统一归到「学习工作」 */
+  function normalizeLinks(arr) {
+    if (!Array.isArray(arr)) return null;
+    return arr
+      .filter((x) => x && typeof x.url === "string" && x.url)
+      .map((x) => ({
+        name: String(x.name || x.url).slice(0, 24),
+        url: x.url,
+        group: x.group === "fun" ? "fun" : "work",
+      }));
+  }
+
+  let links = normalizeLinks(readJSON(KEY.links, null));
+  if (!links || !links.length) links = DEFAULT_LINKS.slice();
 
   let engine = readJSON(KEY.engine, "bing");
   if (!ENGINES[engine]) engine = "bing";
@@ -118,11 +135,20 @@
     }
   }
 
+  let calDayKey = "";
+
   function tick() {
     const now = new Date();
     if (!timeFmt) buildFormatters();
     if (clockEl) clockEl.textContent = timeFmt.format(now);
     if (dateEl) dateEl.textContent = `${dateFmt.format(now)} ${weekFmt.format(now)}`;
+
+    // 跨天时把日历上的「今天」挪过去
+    const key = `${now.getFullYear()}-${now.getMonth()}-${now.getDate()}`;
+    if (key !== calDayKey) {
+      calDayKey = key;
+      renderCalendar();
+    }
   }
 
   const WEATHER_TEXT = {
@@ -435,66 +461,83 @@
     }
   }
 
+  function makeTile(link) {
+    const a = document.createElement("a");
+    a.className = "tile";
+    a.href = link.url;
+    a.target = "_blank";
+    a.rel = "noopener";
+    a.title = link.name;
+
+    const icon = document.createElement("span");
+    icon.className = "tile__icon";
+    icon.textContent = (link.name || "?").trim().charAt(0);
+
+    const srcs = iconSources(link.url);
+    if (srcs.length) {
+      const img = document.createElement("img");
+      img.alt = "";
+      img.referrerPolicy = "no-referrer";
+      img.decoding = "async";
+      img.loading = "lazy";
+      if (isDarkIcon(link.url)) img.classList.add("is-invert");
+
+      let i = 0;
+      img.addEventListener("load", () => {
+        icon.classList.add("has-icon");
+        img.classList.add("is-loaded");
+      });
+      img.addEventListener("error", () => {
+        i += 1;
+        if (i < srcs.length) img.src = srcs[i];
+        else img.remove();
+      });
+      img.src = srcs[0];
+      icon.appendChild(img);
+    }
+
+    const name = document.createElement("span");
+    name.className = "tile__name";
+    name.textContent = link.name;
+
+    a.append(icon, name);
+    return a;
+  }
+
   function renderToolbar() {
     if (!toolbar) return;
     toolbar.innerHTML = "";
 
-    links.forEach((link) => {
-      const a = document.createElement("a");
-      a.className = "tile";
-      a.href = link.url;
-      a.target = "_blank";
-      a.rel = "noopener";
-      a.title = link.name;
+    GROUPS.forEach((g) => {
+      const block = document.createElement("div");
+      block.className = "tb-group";
 
-      const icon = document.createElement("span");
-      icon.className = "tile__icon";
-      icon.textContent = (link.name || "?").trim().charAt(0);
+      const label = document.createElement("span");
+      label.className = "tb-group__label";
+      label.textContent = g.label;
 
-      const srcs = iconSources(link.url);
-      if (srcs.length) {
-        const img = document.createElement("img");
-        img.alt = "";
-        img.referrerPolicy = "no-referrer";
-        img.decoding = "async";
-        img.loading = "lazy";
-        if (isDarkIcon(link.url)) img.classList.add("is-invert");
+      const row = document.createElement("div");
+      row.className = "tb-row";
 
-        let i = 0;
-        img.addEventListener("load", () => {
-          icon.classList.add("has-icon");
-          img.classList.add("is-loaded");
-        });
-        img.addEventListener("error", () => {
-          i += 1;
-          if (i < srcs.length) img.src = srcs[i];
-          else img.remove();
-        });
-        img.src = srcs[0];
-        icon.appendChild(img);
-      }
+      links.filter((l) => l.group === g.id).forEach((l) => row.appendChild(makeTile(l)));
 
-      const name = document.createElement("span");
-      name.className = "tile__name";
-      name.textContent = link.name;
+      const add = document.createElement("button");
+      add.type = "button";
+      add.className = "tile tile--add";
+      add.title = `往「${g.label}」添加链接`;
+      add.innerHTML =
+        '<span class="tile__icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></span>' +
+        '<span class="tile__name">添加</span>';
+      add.addEventListener("click", () => {
+        openSheet("set-links");
+        const input = $("link-name-" + g.id);
+        if (input) setTimeout(() => input.focus(), 260);
+      });
+      row.appendChild(add);
 
-      a.append(icon, name);
-      toolbar.appendChild(a);
+      block.append(label, row);
+      toolbar.appendChild(block);
     });
-
-    const add = document.createElement("button");
-    add.type = "button";
-    add.className = "tile tile--add";
-    add.title = "添加链接";
-    add.innerHTML =
-      '<span class="tile__icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></span>' +
-      '<span class="tile__name">添加</span>';
-    add.addEventListener("click", () => {
-      openSheet("set-links");
-      const input = $("link-name");
-      if (input) setTimeout(() => input.focus(), 260);
-    });
-    toolbar.appendChild(add);
   }
 
   /* ---------------- 备忘录 ---------------- */
@@ -840,11 +883,15 @@
 
   const bgFile = $("bg-file");
   if (bgFile) {
+    let bgUploading = false;   // 防止同一张图被重复提交（选两次会撞同名）
+
     bgFile.addEventListener("change", async () => {
       const file = bgFile.files && bgFile.files[0];
-      if (!file) return;
+      if (!file || bgUploading) return;
+      bgUploading = true;
+
       const mb = (file.size / 1024 / 1024).toFixed(1);
-      bgStatus(`正在压缩并上传（${mb} MB）…`);
+      bgStatus(`正在上传原图（${mb} MB）…`);
 
       try {
         let desc = null;
@@ -862,15 +909,74 @@
         await renderBgGrid();
         bgStatus(
           toRepo
-            ? `已上传到仓库 · ${desc ? desc.name : ""} · 电脑和手机都能看到`
+            ? `已上传原图（${mb} MB）· ${desc ? desc.name : ""} · 电脑和手机都能看到`
             : "已存到本机 · 未配置云同步，仅这台设备可见",
           "ok"
         );
       } catch (err) {
         bgStatus("上传失败：" + (err && err.message ? err.message : "未知错误"), "err");
       } finally {
+        bgUploading = false;
         bgFile.value = "";
       }
+    });
+  }
+
+  /* ---------------- 日历 ---------------- */
+
+  const calGrid = $("cal-grid");
+  const calMonthEl = $("cal-month");
+
+  let calCursor = new Date();
+  calCursor = new Date(calCursor.getFullYear(), calCursor.getMonth(), 1);
+
+  function renderCalendar() {
+    if (!calGrid || !calMonthEl) return;
+
+    const y = calCursor.getFullYear();
+    const m = calCursor.getMonth();
+    calMonthEl.textContent = `${y} 年 ${m + 1} 月`;
+
+    const today = new Date();
+    const sameMonth = today.getFullYear() === y && today.getMonth() === m;
+
+    const lead = (new Date(y, m, 1).getDay() + 6) % 7;   // 周一当第一列
+    const days = new Date(y, m + 1, 0).getDate();
+    const prevDays = new Date(y, m, 0).getDate();
+
+    const cells = [];
+    for (let i = lead - 1; i >= 0; i--) cells.push({ d: prevDays - i, out: true });
+    for (let d = 1; d <= days; d++) cells.push({ d, out: false });
+    for (let d = 1; cells.length % 7; d++) cells.push({ d, out: true });
+
+    const frag = document.createDocumentFragment();
+    for (const c of cells) {
+      const el = document.createElement("span");
+      el.className = "cal__day" + (c.out ? " is-out" : "");
+      if (!c.out && sameMonth && c.d === today.getDate()) el.classList.add("is-today");
+      el.textContent = c.d;
+      frag.appendChild(el);
+    }
+    calGrid.replaceChildren(frag);
+  }
+
+  function shiftMonth(n) {
+    calCursor = new Date(calCursor.getFullYear(), calCursor.getMonth() + n, 1);
+    renderCalendar();
+  }
+
+  const calPrev = $("cal-prev");
+  if (calPrev) calPrev.addEventListener("click", () => shiftMonth(-1));
+
+  const calNext = $("cal-next");
+  if (calNext) calNext.addEventListener("click", () => shiftMonth(1));
+
+  const calMonthBtn = $("cal-month");
+  if (calMonthBtn) {
+    calMonthBtn.addEventListener("click", () => {
+      const now = new Date();
+      calCursor = new Date(now.getFullYear(), now.getMonth(), 1);
+      renderCalendar();
     });
   }
 
@@ -886,46 +992,51 @@
   }
 
   function renderLinkList() {
-    const box = $("link-list");
-    if (!box) return;
-    box.innerHTML = "";
+    GROUPS.forEach((g) => {
+      const box = $("link-list-" + g.id);
+      if (!box) return;
+      box.innerHTML = "";
 
-    if (!links.length) {
-      box.innerHTML = '<div class="set__hint" style="margin:0">还没有链接。</div>';
-      return;
-    }
+      const items = links.filter((l) => l.group === g.id);
+      if (!items.length) {
+        box.innerHTML = '<div class="set__hint" style="margin:0">这个板块还没有链接。</div>';
+        return;
+      }
 
-    links.forEach((link, index) => {
-      const row = document.createElement("div");
-      row.className = "link-row";
-      row.innerHTML =
-        `<span class="link-row__name">${esc(link.name)}</span>` +
-        `<span class="link-row__url">${esc(link.url)}</span>`;
+      items.forEach((link) => {
+        const row = document.createElement("div");
+        row.className = "link-row";
+        row.innerHTML =
+          `<span class="link-row__name">${esc(link.name)}</span>` +
+          `<span class="link-row__url">${esc(link.url)}</span>`;
 
-      const del = document.createElement("button");
-      del.type = "button";
-      del.className = "link-row__del";
-      del.title = "删除";
-      del.innerHTML =
-        '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>';
-      del.addEventListener("click", () => {
-        links.splice(index, 1);
-        writeJSON(KEY.links, links);
-        renderLinkList();
-        renderToolbar();
-        syncPush();
+        const del = document.createElement("button");
+        del.type = "button";
+        del.className = "link-row__del";
+        del.title = "删除";
+        del.innerHTML =
+          '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>';
+        del.addEventListener("click", () => {
+          links = links.filter((x) => x !== link);   // 按引用删，避免下标错位
+          writeJSON(KEY.links, links);
+          renderLinkList();
+          renderToolbar();
+          syncPush();
+        });
+
+        row.appendChild(del);
+        box.appendChild(row);
       });
-
-      row.appendChild(del);
-      box.appendChild(row);
     });
   }
 
-  const linkAdd = $("link-add");
-  if (linkAdd) {
-    linkAdd.addEventListener("click", () => {
-      const nameInput = $("link-name");
-      const urlInput = $("link-url");
+  document.querySelectorAll("[data-add-group]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const gid = btn.dataset.addGroup;
+      const nameInput = $("link-name-" + gid);
+      const urlInput = $("link-url-" + gid);
+      if (!nameInput || !urlInput) return;
+
       const name = nameInput.value.trim();
       let url = urlInput.value.trim();
 
@@ -933,7 +1044,7 @@
       if (!url) return urlInput.focus();
       if (!/^https?:\/\//i.test(url)) url = "https://" + url;
 
-      links.push({ name, url });
+      links.push({ name, url, group: gid });
       writeJSON(KEY.links, links);
       nameInput.value = "";
       urlInput.value = "";
@@ -942,7 +1053,7 @@
       syncPush();
       nameInput.focus();
     });
-  }
+  });
 
   /* ---------------- 设置：引擎 ---------------- */
 
@@ -994,18 +1105,18 @@
   renderToolbar();
   renderLinkList();
   renderMemo();
+  renderCalendar();
   initEnv();
 
   /* ---------------- 供云同步调用 ---------------- */
 
   window.WB = window.WB || {};
   WB.home = {
-    getLinks: () => links.map((l) => ({ name: l.name, url: l.url })),
+    getLinks: () => links.map((l) => ({ name: l.name, url: l.url, group: l.group })),
     setLinks: (arr) => {
-      if (!Array.isArray(arr)) return;
-      links = arr
-        .filter((x) => x && typeof x.url === "string" && x.url)
-        .map((x) => ({ name: String(x.name || x.url).slice(0, 24), url: x.url }));
+      const next = normalizeLinks(arr);
+      if (!next) return;
+      links = next;
       writeJSON(KEY.links, links);
       renderToolbar();
       renderLinkList();
