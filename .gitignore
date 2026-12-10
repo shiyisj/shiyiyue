@@ -1,0 +1,13 @@
+# 忽略本地预览与工具目录
+.preview/
+.workbuddy-ai/
+
+# 系统 / 编辑器
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+
+# 依赖
+node_modules/
