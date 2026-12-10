@@ -29,6 +29,9 @@
   let editing = false;            // 备忘录输入框是否聚焦
   let dirty = false;              // 本地有未推送的改动
   let bgCache = null;             // 背景图库导出的缓存（图片压缩较慢，只在变更后重算）
+  let pushFailStreak = 0;         // 连续上传失败次数，用来兜底解除阻塞
+  let docSize = 0;                // 云端文件字节数，用于诊断显示
+  let lastSyncAt = "";            // 上次成功同步的时间
 
   const MAX_DOC = 2 * 1024 * 1024; // 明文上限 2MB，加密后约 4MB
 
@@ -45,6 +48,17 @@
     }
     const dot = $("sync-dot");
     if (dot) dot.hidden = !active;
+  }
+
+  function renderDiag() {
+    const el = $("sync-diag");
+    if (!el) return;
+    if (!active) { el.hidden = true; return; }
+    const bits = [];
+    if (docSize) bits.push(`云端 ${docSize} 字节`);
+    if (lastSyncAt) bits.push(`最后同步 ${lastSyncAt}`);
+    el.textContent = bits.join(" · ");
+    el.hidden = !bits.length;
   }
 
   function readJSON(k, fallback) {
@@ -174,33 +188,44 @@
       throw new Error("云端文件不可读");
     }
 
-    try { return { doc: JSON.parse(text), sha: meta.sha }; }
+    try { return { doc: JSON.parse(text), sha: meta.sha, size: meta.size || text.length }; }
     catch { throw new Error("云端文件格式损坏"); }
   }
 
-  /** 写远端 */
+  /** 写远端；sha 过期（别处刚提交）时自动取最新 sha 重试一次 */
   async function ghPut(content) {
     const [owner, repo] = conf.repo.split("/");
     const api = `https://api.github.com/repos/${owner}/${repo}/contents/${DOC_PATH}`;
     const headers = apiHeaders();
 
-    let sha = lastSha;
-    if (!sha) {
-      const head = await fetchTimeout(`${api}?ref=${encodeURIComponent(conf.branch)}`, { headers });
-      if (head.ok) sha = (await head.json()).sha;
-      else if (head.status !== 404) throw new Error("读取远端失败 " + head.status);
-    }
-
-    const body = {
+    const payload = {
       message: "content: update memo-share",
       content: C.bytesToB64(new TextEncoder().encode(content)),
       branch: conf.branch,
     };
-    if (sha) body.sha = sha;
 
-    const res = await fetchTimeout(api, {
-      method: "PUT", headers, body: JSON.stringify(body),
-    });
+    async function latestSha() {
+      const head = await fetchTimeout(`${api}?ref=${encodeURIComponent(conf.branch)}`, { headers });
+      if (head.ok) return (await head.json()).sha;
+      if (head.status === 404) return null;
+      throw new Error("读取远端失败 " + head.status);
+    }
+
+    async function attempt(sha) {
+      const body = { ...payload };
+      if (sha) body.sha = sha;
+      return fetchTimeout(api, { method: "PUT", headers, body: JSON.stringify(body) });
+    }
+
+    let sha = lastSha || (await latestSha());
+    let res = await attempt(sha);
+
+    // 409 冲突 / 422 校验失败：多半是 sha 已过期，取最新的再试一次
+    if (res.status === 409 || res.status === 422) {
+      sha = await latestSha();
+      res = await attempt(sha);
+    }
+
     if (!res.ok) {
       const j = await res.json().catch(() => ({}));
       throw new Error(j.message || "提交失败 " + res.status);
@@ -290,6 +315,9 @@
       const sealed = await C.sealVault(key, conf.saltB64, snap);
       await ghPut(JSON.stringify(sealed, null, 2) + "\n");
       dirty = false;
+      pushFailStreak = 0;
+      lastSyncAt = hhmm();
+      renderDiag();
       status(
         dropped
           ? `已同步 ${hhmm()} · ${dropped} 张本地背景过大未上传`
@@ -298,6 +326,7 @@
       );
       return true;
     } catch (e) {
+      pushFailStreak += 1;
       status("上传失败：" + (e && e.message ? e.message : "未知错误"), "err");
       return false;
     } finally { busy = false; }
@@ -320,7 +349,12 @@
     // 本地有未推送的改动，先推上去，避免被远端覆盖
     if (dirty) {
       const ok = await doPush();
-      if (!ok) return;
+      if (!ok && pushFailStreak < 3) return;   // 先给几次重试机会
+      if (!ok) {
+        // 连续失败太多次，放弃本地改动，否则会永远拉不到别人的更新
+        dirty = false;
+        status("本地改动多次上传失败，已改用云端数据", "err");
+      }
     }
 
     busy = true;
@@ -349,9 +383,12 @@
 
       lastSha = got.sha || null;
       if (got.doc.salt) conf.saltB64 = got.doc.salt; // 保持盐与云端一致
+      docSize = got.size || 0;
 
       await applySnapshot(plain);
-      status("已同步 · " + (manual ? "刚刚" : hhmm()), "ok");
+      lastSyncAt = hhmm();
+      renderDiag();
+      status("已同步 · " + (manual ? "刚刚" : lastSyncAt), "ok");
     } catch (e) {
       status("拉取失败：" + (e && e.message ? e.message : "网络错误"), "err");
     } finally { busy = false; }
@@ -457,6 +494,9 @@
     clearTimeout(pushTimer);
     localStorage.removeItem(CONF_KEY);
     forgetKey();           // 同时清掉本机记住的密钥
+    docSize = 0;
+    lastSyncAt = "";
+    renderDiag();
     status("已关闭云同步（备忘录仍在本机）");
   }
 
