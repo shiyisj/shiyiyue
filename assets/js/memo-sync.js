@@ -14,7 +14,7 @@
   const DOC_PATH = "data/memo-share.json";
   const PULL_MS = 30000;          // 30 秒轮询（原 15 秒，手机省电省流量）
   const PUSH_DELAY = 2500;        // 编辑后防抖写回
-  const TIMEOUT_MS = 12000;       // 单请求超时
+  const TIMEOUT_MS = 20000;       // 单请求超时（移动网络留足余量）
 
   const C = window.WB && WB.crypto;
 
@@ -30,6 +30,7 @@
   let dirty = false;              // 本地有未推送的改动
   let bgCache = null;             // 背景图库导出的缓存（图片压缩较慢，只在变更后重算）
   let pushFailStreak = 0;         // 连续上传失败次数，用来兜底解除阻塞
+  let etag = null;                // 上次响应的 ETag，用于条件请求（没变化时不传正文）
   let docSize = 0;                // 云端文件字节数，用于诊断显示
   let lastSyncAt = "";            // 上次成功同步的时间
 
@@ -131,14 +132,40 @@
   }
 
   /** 带超时的 fetch */
-  async function fetchTimeout(url, options) {
+  async function fetchTimeout(url, options, ms) {
     const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
+    const timer = setTimeout(() => ctrl.abort(), ms || TIMEOUT_MS);
     try {
       return await fetch(url, { ...options, signal: ctrl.signal, cache: "no-store" });
     } finally {
       clearTimeout(timer);
     }
+  }
+
+  /**
+   * 带重试的 fetch：移动网络访问 api.github.com 经常超时，
+   * 单次失败不代表真的不通，退避重试两次能救回大部分情况。
+   */
+  async function fetchRetry(url, options, tries) {
+    const n = tries || 2;   // 两次足够：真不通时再多也是白等
+    let lastErr;
+    for (let i = 0; i < n; i++) {
+      try {
+        return await fetchTimeout(url, options, TIMEOUT_MS + i * 6000);
+      } catch (e) {
+        lastErr = e;
+        if (i < n - 1) await new Promise((r) => setTimeout(r, 1200 * (i + 1)));
+      }
+    }
+    throw lastErr;
+  }
+
+  /** 把底层网络错误翻译成用户看得懂的话 */
+  function friendlyErr(e) {
+    const msg = e && e.message ? e.message : "网络错误";
+    if (/abort/i.test(msg)) return "请求超时（手机网络可能访问不了 api.github.com）";
+    if (/Failed to fetch|NetworkError|Load failed/i.test(msg)) return "网络不通，请确认能打开 api.github.com";
+    return msg;
   }
 
   function apiHeaders() {
@@ -164,14 +191,20 @@
     const api = `${base}/contents/${DOC_PATH}`;
     const headers = apiHeaders();
 
-    const res = await fetchTimeout(`${api}?ref=${encodeURIComponent(conf.branch)}&t=${Date.now()}`, {
+    if (etag) headers["If-None-Match"] = etag;
+
+    const res = await fetchRetry(`${api}?ref=${encodeURIComponent(conf.branch)}&t=${Date.now()}`, {
       headers,
     });
     if (res.status === 404) return null;
+    // 304：内容没变，服务端不返回正文，省掉几百 KB 流量
+    if (res.status === 304) return { notModified: true };
     if (!res.ok) {
       const j = await res.json().catch(() => ({}));
       throw new Error(j.message || "拉取失败 " + res.status);
     }
+    const tag = res.headers.get("ETag");
+    if (tag) etag = tag;
     const meta = await res.json();
 
     let text = "";
@@ -179,7 +212,7 @@
       text = b64ToText(meta.content);
     } else if (meta.sha) {
       // 文件超过 1MB 时 Contents API 不返回正文，改走 Git Blobs API
-      const bres = await fetchTimeout(`${base}/git/blobs/${meta.sha}`, { headers });
+      const bres = await fetchRetry(`${base}/git/blobs/${meta.sha}`, { headers });
       if (!bres.ok) throw new Error("云端文件读取失败 " + bres.status);
       const bj = await bres.json();
       if (!bj.content) throw new Error("云端文件内容为空");
@@ -205,7 +238,7 @@
     };
 
     async function latestSha() {
-      const head = await fetchTimeout(`${api}?ref=${encodeURIComponent(conf.branch)}`, { headers });
+      const head = await fetchRetry(`${api}?ref=${encodeURIComponent(conf.branch)}`, { headers });
       if (head.ok) return (await head.json()).sha;
       if (head.status === 404) return null;
       throw new Error("读取远端失败 " + head.status);
@@ -214,7 +247,7 @@
     async function attempt(sha) {
       const body = { ...payload };
       if (sha) body.sha = sha;
-      return fetchTimeout(api, { method: "PUT", headers, body: JSON.stringify(body) });
+      return fetchRetry(api, { method: "PUT", headers, body: JSON.stringify(body) });
     }
 
     let sha = lastSha || (await latestSha());
@@ -232,6 +265,7 @@
     }
     const out = await res.json().catch(() => ({}));
     if (out.content && out.content.sha) lastSha = out.content.sha;
+    etag = null;   // 内容变了，旧 ETag 作废
   }
 
   function hhmm() {
@@ -327,7 +361,7 @@
       return true;
     } catch (e) {
       pushFailStreak += 1;
-      status("上传失败：" + (e && e.message ? e.message : "未知错误"), "err");
+      status("上传失败：" + friendlyErr(e), "err");
       return false;
     } finally { busy = false; }
   }
@@ -364,6 +398,12 @@
         status("仓库还没有同步文件，改动一条即可创建", "err");
         return;
       }
+      if (got.notModified) {
+        lastSyncAt = hhmm();
+        renderDiag();
+        status("已同步 · " + (manual ? "刚刚" : lastSyncAt), "ok");
+        return;
+      }
       if (got.sha && got.sha === lastSha && !manual) return; // 无变化，省掉解密和渲染
 
       let plain;
@@ -390,7 +430,7 @@
       renderDiag();
       status("已同步 · " + (manual ? "刚刚" : lastSyncAt), "ok");
     } catch (e) {
-      status("拉取失败：" + (e && e.message ? e.message : "网络错误"), "err");
+      status("拉取失败：" + friendlyErr(e), "err");
     } finally { busy = false; }
   }
 
