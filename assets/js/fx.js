@@ -23,12 +23,10 @@
       curX += (targetX - curX) * 0.05;
       curY += (targetY - curY) * 0.05;
 
-      // 雪山场景由 scene.js 自己做分层视差，这里跳过
-      if (document.body.dataset.bg !== "mountain") {
-        bgEl.style.transform = `translate3d(${(curX * 9).toFixed(2)}px, ${(
-          curY * 7
-        ).toFixed(2)}px, 0) scale(1.045)`;
-      }
+      // 背景层轻微视差（比背景大 4.5%，留出位移余量）
+      bgEl.style.transform = `translate3d(${(curX * 9).toFixed(2)}px, ${(
+        curY * 7
+      ).toFixed(2)}px, 0) scale(1.045)`;
 
       if (Math.abs(targetX - curX) > 0.001 || Math.abs(targetY - curY) > 0.001) {
         raf = requestAnimationFrame(tick);
