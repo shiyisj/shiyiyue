@@ -1,142 +1,105 @@
-# wuhuobin.top
+# 十一月小站
 
-一个建立于 21 世纪的小站，存在于互联网的边缘。
+一个浏览器起始页。打开就是时间天气、搜索、常用站点，外加一块随时记两笔的备忘录。
 
-纯静态站点：**HTML + CSS + 原生 JS**，零依赖、零构建，托管在 GitHub Pages 上。
-包含公开首页、博客，以及一套**密码保护的后台**与**加密私密区**。
+纯静态：**HTML + CSS + 原生 JS**，零依赖、零构建，托管在 GitHub Pages。
 
-## 页面
+## 首页有什么
 
-| 路径 | 说明 | 谁能看 |
-| --- | --- | --- |
-| `/` | 首页：山景、语录、时钟天气、导航 | 所有人 |
-| `/blog/` | 博客列表，按标签筛选 | 所有人 |
-| `/blog/post.html?slug=xxx` | 文章详情（Markdown 渲染） | 所有人 |
-| `/private/` | 私密区，密码解锁后本机解密 | 有密码的人 |
-| `/admin/` | 管理后台：写文章、发布、改密码 | 有密码的人 |
+| 功能 | 说明 |
+| --- | --- |
+| 工具栏 | 图标方块，点击直达。默认放了豆包、DeepSeek、GitHub、哔哩哔哩、知乎，可自行增删 |
+| 背景轮换 | 内置「极光」场景，每次刷新换一张；也可添加图片链接或上传本地图，全部轮完才重复 |
+| 搜索 | 居中偏上，默认 Bing，可切 Google；输入的内容像网址就直接跳转 |
+| 时间天气 | 按 IP 定位到城市，显示中文时间（24 小时制）与实时天气（Open-Meteo）；结果有缓存，接口失败时显示上次数据 |
+| 备忘录 | 边打边存，同一设备多标签页实时同步，带完成勾选，刷新不丢 |
+| 云同步 | 可选。备忘录加密后存进 GitHub 仓库，手机和电脑共享 |
+| 动效 | 漂浮光点、背景视差、入场动画、悬停浮起（触屏设备自动降载） |
 
-页脚右侧有个不起眼的「管理」入口，那就是后台。
+左上角「十一」方块是设置入口：换背景、管链接、云同步。
 
-## 第一次使用（重要）
+## 数据存在哪
 
-后台**没有预置密码**，第一次打开 `/admin/` 时由你现场设置：
+全部在这台浏览器里，不上传任何服务器（云同步除外）：
 
-1. 打开 `/admin/` → 设置密码（至少 8 位）→ 进入。
-2. 切到「发布」标签，填三样东西：
-   - 仓库：`你的用户名/仓库名`
-   - 分支：`main`
-   - Token：GitHub Personal Access Token（fine-grained，权限只需 **Contents: Read and write**）
-3. 点「立即发布」。它会把 `data/posts.json`、`data/auth.json`、`data/vault.json` 提交到仓库，
-   Actions 自动重建，约 1 分钟生效。
+| 内容 | 位置 |
+| --- | --- |
+| 快捷链接 / 搜索引擎 / 备忘录 | `localStorage`（`wb_links_v1` / `wb_engine_v1` / `wb_memo_v1`） |
+| 自定义背景（链接、本地上传） | `localStorage` + `IndexedDB`（图片本体存 IDB，不占 localStorage） |
+| 背景轮换顺序 | `localStorage`（`wb_bg_bag_v1`） |
+| 定位与天气缓存 | `localStorage`（`wb_env_geo_v2` / `wb_env_weather_v1`） |
+| 云同步配置（仓库 / 分支 / Token） | `localStorage`（`wb_memo_sync_conf_v1`） |
 
-> Token 只存在你这台浏览器的 localStorage，不会上传到任何第三方，也不会进仓库。
-> 换设备或清缓存后需要重新填一次，仓库地址和分支同理。
+换浏览器或清缓存会丢，设置里的「恢复默认」也能一键清空。
 
-如果暂时不想配 Token，也可以点「下载 JSON 手动提交」，把三个文件覆盖到仓库 `data/` 目录。
+> 天气靠 IP 定位。如果你挂着代理，可能定位到别的城市，这是 IP 归属地的问题，不是代码算错。
 
-## 加密是怎么做的
+## 云同步
 
-- 密码 → **PBKDF2-SHA256（31 万次迭代）+ 16 字节随机盐** → 派生出 AES-256 密钥
-- 密钥只存在内存里（刷新后存在 sessionStorage，关标签页即失效）
-- `data/auth.json` 只存盐、迭代次数，以及一段用密钥加密的固定校验串 —— 用来验证密码对不对
-- 私密文章用 **AES-256-GCM** 加密后写入 `data/vault.json`
-- 密码本身**从不写入任何文件**
+设置 → 云同步，填入 GitHub 仓库、分支、Token（fine-grained，权限 **Contents: Read and write**）和**同步密码**（两台设备必须一致）。
 
-所以：
-
-- 把仓库整个 clone 下来，`vault.json` 只是一串密文，没有密码读不出内容
-- 改密码会用新盐重新加密全部私密内容
-- **忘记密码 = 私密内容永久无法恢复**，请自己备份密码
-
-### 关于边界，需要说清楚
-
-这是纯静态站点，没有服务端，所以「登录」发生在本机：
-
-1. 懂技术的人可以绕过 `/admin/` 的登录界面，但绕过之后**看不到任何私密内容**（是密文），也**改不了线上文件**（写权限在 GitHub Token 手里）。
-2. 真正拦住写入的是 GitHub 的权限体系，不是那个密码框。
-3. 私密性来自加密，不是来自隐藏。这也是为什么私密文章必须加密存储。
-
-如果你需要「真正的账号体系」（多用户、审计、服务端鉴权），那就得上后端（Cloudflare Workers / Supabase 之类），静态托管做不到。
-
-## 写文章
-
-后台「文章」标签：
-
-- 左上角切换 **公开 / 私密**
-- 「新建」→ 填标题、正文（Markdown）、标签 → 「保存」
-- 公开文章可勾选「草稿」，草稿不会出现在博客列表
-- 保存只写进本机，**要点「发布」才会到线上**
-
-Markdown 支持：标题、粗体、斜体、删除线、行内代码、代码块、引用、有序/无序列表、链接、图片、分割线。
+- 备忘录用同步密码派生 AES-256-GCM 密钥加密，仓库里只有密文 `data/memo-share.json`
+- 首次开启会把本地备忘录加密上传；换设备时填同一密码即可读取
+- 密码只用于加密，不上传、不落盘；每次刷新需重新输入密码解锁
+- 编辑后约 2.5 秒自动写回，页面每 30 秒拉取一次；手机端会跳过无变化的内容、输入时不打断
 
 ## 本地预览
 
-**Windows 用户**：双击根目录的 `preview.bat`，会自动起服务并打开浏览器。
-
-其他方式：
-
 ```bash
 python -m http.server 8787
-# 或 npx serve .
 ```
 
-访问 <http://127.0.0.1:8787>。服务没关之前不要关闭那个命令行窗口。
+访问 <http://127.0.0.1:8787>。
 
-> 必须用本地服务打开，`file://` 下 `fetch` 读不到 `data/` 里的 JSON。
-> 后台的加密接口（`crypto.subtle`）也要求安全上下文，`localhost` 算安全上下文，没问题。
+> 云同步直接走 GitHub API，不需要额外的后台文件。
 
 ## 部署到 GitHub Pages
 
 仓库已配好 `.github/workflows/deploy.yml`：
 
 ```bash
-git init -b main
 git add .
-git commit -m "feat: wuhuobin.top"
-git remote add origin https://github.com/<你的用户名>/<仓库名>.git
-git push -u origin main
+git commit -m "update"
+git push
 ```
 
-然后 **Settings → Pages → Source** 选 **GitHub Actions**。
-地址为 `https://<用户名>.github.io/<仓库名>/`。
+**Settings → Pages → Source** 选 **GitHub Actions**，地址为 `https://<用户名>.github.io/<仓库名>/`。
 
-绑定自定义域名：**Settings → Pages → Custom domain** 填 `wuhuobin.top`，再到域名商加解析：
+自定义域名：**Settings → Pages → Custom domain** 填 `wuhuobin.top`，域名商处加解析：
 
 - 根域名 → 4 条 `A`：`185.199.108.153`、`185.199.109.153`、`185.199.110.153`、`185.199.111.153`
 - `www` → `CNAME` 指向 `<用户名>.github.io`
 - 勾选 **Enforce HTTPS**
 
+> 每次更新代码后，记得把 `index.html` 里资源引用的 `?v=` 版本号改一下，避免浏览器继续用旧缓存。
+
 ## 目录结构
 
 ```
 .
-├── index.html                 首页
-├── blog/
-│   ├── index.html             博客列表
-│   └── post.html              文章详情
-├── private/index.html         私密区
-├── admin/index.html           管理后台
-├── data/
-│   ├── posts.json             公开文章（明文）
-│   ├── auth.json              盐 + 密码校验密文（首次初始化后生成）
-│   └── vault.json             私密文章（密文，首次初始化后生成）
+├── index.html                 起始页
 ├── assets/
-│   ├── css/{style,pages,admin}.css
-│   ├── js/{scene,main,blog,private,admin,crypto,markdown}.js
-│   └── img/{avatar.svg,favicon.svg,noise.png}
-└── .github/workflows/deploy.yml
+│   ├── css/
+│   │   ├── style.css          基础变量 + 场景
+│   │   └── home.css           起始页样式
+│   ├── js/
+│   │   ├── scene.js           SVG 山景 + 松林 + 视差
+│   │   ├── bg.js              背景轮换与存储
+│   │   ├── fx.js              光点与背景视差
+│   │   ├── home.js            搜索 / 工具栏 / 备忘录 / 设置
+│   │   ├── memo-sync.js       备忘录云同步
+│   │   └── crypto.js          PBKDF2 + AES-GCM
+│   └── img/
+├── .github/workflows/deploy.yml
+└── README.md
 ```
 
-- `assets/js/scene.js`：内联 SVG 山景 + 松林生成 + 鼠标视差，任何页面放 `<div class="scene">` 即可
-- `assets/js/crypto.js`：PBKDF2 / AES-GCM 封装
-- `assets/js/markdown.js`：极简 Markdown 渲染器（先转义再解析）
+## 常用改动
 
-## 需要你替换的内容
-
-| 位置 | 说明 |
+| 想改 | 位置 |
 | --- | --- |
-| `index.html` 的 `.socials` | 5 个社交图标目前指向平台首页 |
-| `index.html` 的 `.nav-grid` | 「统计 / 起始页 / 网站集 / 开发中 / 敬请期待」是占位，`is-soon` 类可去掉 |
-| `assets/img/avatar.svg` | 换成自己的头像（同名覆盖即可） |
-| `assets/js/main.js` | 天气接口的经纬度（默认武汉 `30.5928, 114.3055`） |
-| `index.html` 的 `#weather` | 天气接口失败时的兜底文案 |
+| 默认快捷链接 | `assets/js/home.js` 的 `DEFAULT_LINKS` |
+| 默认搜索引擎 | 同上，`ENGINES` 与 `engine` 初值 |
+| 内置背景配色 | `assets/css/home.css` 的 `[data-scene="…"]` |
+| 首页布局比例 | `home.css` 的 `.search`（宽度）/ `.center`（垂直位置） |
+| 头像 / 图标 | `assets/img/favicon.svg` |
