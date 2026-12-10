@@ -1,6 +1,6 @@
 /* ============================================================
-   备忘录云同步 · 复用后台 GitHub 配置，加密存备忘录到仓库
-   · 手机优化：低频轮询 / 后台暂停 / sha 跳过无变化 / 不打断输入
+   备忘录云同步 · 加密存备忘录到 GitHub 仓库
+   · 手机优化：低频轮询 / 页面隐藏暂停 / sha 跳过无变化 / 不打断输入
    ============================================================ */
 
 (function () {
@@ -232,32 +232,62 @@
     });
   }
 
+  /**
+   * 用密码解锁：远端已有文档就用它的盐派生密钥并验证；没有就新建盐。
+   * 返回远端文档（没有则 null）。
+   */
   async function unlock(password) {
-    const res = await fetchTimeout(`data/auth.json?t=${Date.now()}`, {});
-    if (!res.ok) throw new Error("读不到后台 auth.json，请确认后台已初始化密码");
-    const auth = await res.json();
-    key = await C.verifyPassword(password, auth); // PBKDF2 较重，仅在开启时做一次
-    conf.saltB64 = auth.salt;
+    const got = await ghGet();
+    if (got) {
+      const salt = got.doc.salt;
+      const iter = got.doc.iter || C.ITER;
+      const k = await C.deriveKey(password, salt, iter);
+      try {
+        await C.open(k, got.doc.iv, got.doc.ct); // 解不开 = 密码不对
+      } catch {
+        throw new Error("密码不正确");
+      }
+      key = k;
+      conf.saltB64 = salt;
+      lastSha = got.sha || null;
+      return got;
+    }
+
+    // 首次：生成盐，密钥仅用于这次之后的加解密
+    const salt = crypto.getRandomValues(new Uint8Array(16));
+    conf.saltB64 = C.bytesToB64(salt);
+    key = await C.deriveKey(password, conf.saltB64, C.ITER);
+    lastSha = null;
+    return null;
   }
 
   async function enable() {
     const form = getForm();
     if (!/^[\w.-]+\/[\w.-]+$/.test(form.repo)) return status("仓库格式应为 owner/repo", "err");
     if (!form.token) return status("请填 GitHub Token", "err");
-    if (!form.password) return status("请填后台密码（用于加密，不会上传）", "err");
+    if (!form.password) return status("请填同步密码（用于加密，不会上传）", "err");
     if (!C) return status("加密组件未加载", "err");
 
     status("正在解锁…");
     try {
       conf = { repo: form.repo, branch: form.branch, token: form.token, saltB64: null };
-      await unlock(form.password);
+      const got = await unlock(form.password);
       writeJSON(CONF_KEY, { repo: conf.repo, branch: conf.branch, token: conf.token });
       active = true;
       const pw = $("sync-password");
       if (pw) pw.value = "";
-      status("已开启，正在拉取…");
-      lastSha = null;
-      await pull();
+
+      if (got) {
+        // 远端已有：用云端内容覆盖本地
+        const plain = await C.open(key, got.doc.iv, got.doc.ct);
+        const memos = Array.isArray(plain && plain.memos) ? plain.memos : [];
+        applyRemote(memos);
+        status("已同步 · 已载入云端备忘录", "ok");
+      } else {
+        // 首次：把本地备忘录加密上传，建立云端文档
+        status("首次同步，正在上传本地备忘录…");
+        await doPush();
+      }
       startPull();
     } catch (e) {
       active = false;
@@ -323,6 +353,6 @@
   const saved = readJSON(CONF_KEY, null);
   fillForm();
   if (saved && saved.repo && saved.token) {
-    status("已保存配置，输入后台密码点「开启同步」继续");
+    status("已保存配置，输入同步密码点「开启同步」继续");
   }
 })();
