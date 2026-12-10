@@ -652,7 +652,15 @@
 
       card.append(img, name);
 
-      if (item.type !== "scene") {
+      if (item.type === "repo") {
+        const tag = document.createElement("span");
+        tag.className = "bg-card__tag";
+        tag.textContent = "仓库";
+        tag.title = "来自仓库 assets/img/bg/，两端共用";
+        card.appendChild(tag);
+      }
+
+      if (item.type !== "scene" && item.type !== "repo") {
         const del = document.createElement("button");
         del.type = "button";
         del.className = "bg-card__del";
@@ -683,6 +691,23 @@
     }
   }
 
+  const bgRefresh = $("bg-refresh");
+  if (bgRefresh) {
+    bgRefresh.addEventListener("click", async () => {
+      if (!WB.bg) return;
+      bgRefresh.disabled = true;
+      const old = bgRefresh.textContent;
+      bgRefresh.textContent = "刷新中…";
+      try {
+        await WB.bg.loadRepoImages(true);
+        await renderBgGrid();
+      } finally {
+        bgRefresh.disabled = false;
+        bgRefresh.textContent = old;
+      }
+    });
+  }
+
   const bgAddUrl = $("bg-add-url");
   if (bgAddUrl) {
     bgAddUrl.addEventListener("click", async () => {
@@ -704,8 +729,16 @@
       const file = bgFile.files && bgFile.files[0];
       if (!file) return;
       try {
-        const desc = await WB.bg.addFile(file);
-        await WB.bg.apply(desc.id, true);
+        let desc = null;
+        try {
+          // 优先写进仓库：两端共用同一份，不用再同步图片本体
+          desc = await WB.bg.uploadRepoImage(file);
+        } catch (err) {
+          if (!/需要先在/.test(err.message)) throw err;
+          // 没配仓库 → 退回本机存储（仅这台设备可见）
+          desc = await WB.bg.addFile(file);
+        }
+        if (desc) await WB.bg.apply(desc.id, true);
         renderBgGrid();
       } catch (err) {
         alert(err.message);
@@ -823,8 +856,13 @@
     if (el && m) el.textContent += " · v" + m[1];
   })();
 
-  if (WB.bg) WB.bg.random().then(renderBgGrid);
-  else renderBgGrid();
+  if (WB.bg) {
+    WB.bg.hydrateRepoCache();                                  // 先用缓存，首屏不等网络
+    WB.bg.random().then(renderBgGrid);
+    WB.bg.loadRepoImages(false).then(() => renderBgGrid());    // 后台补齐仓库图
+  } else {
+    renderBgGrid();
+  }
 
   setEngine(engine, false);
   renderToolbar();
