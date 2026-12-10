@@ -1,5 +1,6 @@
 /* ============================================================
-   背景：内置场景 + 自定义图片（链接 / 本地上传）
+   背景：内置场景 + 仓库图库 + 自定义图片（链接 / 本地上传）
+   · 仓库图库：把图片丢进 assets/img/bg/ 就会自动出现，两端共用
    · 每次刷新随机取一张，避免与上次重复
    · 本地上传的图片存在 IndexedDB，不占 localStorage
    ============================================================ */
@@ -12,6 +13,9 @@ WB.bg = (function () {
   const CUSTOM_KEY = "wb_bg_custom_v1";
   const LAST_KEY = "wb_bg_last_v1";
   const BAG_KEY = "wb_bg_bag_v1";
+  const REPO_CACHE = "wb_bg_repo_cache_v1";
+  const SYNC_CONF = "wb_memo_sync_conf_v1";
+  const REPO_DIR = "assets/img/bg";
   const DB_NAME = "wb_home";
   const DB_STORE = "bg";
 
@@ -24,6 +28,7 @@ WB.bg = (function () {
   const urlCache = new Map();
 
   let customs = [];
+  let repoImages = [];     // 仓库 assets/img/bg/ 下的图片，两端共用
   let currentId = null;
 
   /* ---------- IndexedDB ---------- */
@@ -73,17 +78,143 @@ WB.bg = (function () {
   }
 
   function list() {
-    return BUILTINS.concat(customs);
+    return BUILTINS.concat(repoImages, customs);
   }
 
   function find(id) {
     return list().find((b) => b.id === id) || null;
   }
 
+  /* ---------- 仓库图库 ---------- */
+
+  function ghConf() {
+    try {
+      const c = JSON.parse(localStorage.getItem(SYNC_CONF) || "null");
+      if (c && c.repo && c.token) return c;
+    } catch {
+      /* ignore */
+    }
+    return null;
+  }
+
+  function ghHeaders(conf) {
+    return {
+      Authorization: `Bearer ${conf.token}`,
+      Accept: "application/vnd.github+json",
+      "X-GitHub-Api-Version": "2022-11-28",
+    };
+  }
+
+  function repoApi(conf, suffix) {
+    const [owner, repo] = conf.repo.split("/");
+    return `https://api.github.com/repos/${owner}/${repo}${suffix}`;
+  }
+
+  function readRepoCache() {
+    try {
+      const box = JSON.parse(localStorage.getItem(REPO_CACHE) || "null");
+      if (box && Array.isArray(box.data)) return box;
+    } catch {
+      /* ignore */
+    }
+    return null;
+  }
+
+  function writeRepoCache(data) {
+    try {
+      localStorage.setItem(REPO_CACHE, JSON.stringify({ at: Date.now(), data }));
+    } catch {
+      /* ignore */
+    }
+  }
+
+  /** 先把缓存里的列表填上，首屏不用等网络 */
+  function hydrateRepoCache() {
+    const box = readRepoCache();
+    if (box) repoImages = box.data;
+    return repoImages;
+  }
+
+  /** 拉取仓库目录；force 为 true 时忽略缓存 */
+  async function loadRepoImages(force) {
+    const conf = ghConf();
+    if (!conf) {
+      repoImages = [];
+      return repoImages;
+    }
+
+    const box = readRepoCache();
+    if (!force && box && Date.now() - box.at < 10 * 60 * 1000) {
+      repoImages = box.data;
+      return repoImages;
+    }
+
+    try {
+      const res = await fetch(
+        repoApi(conf, `/contents/${REPO_DIR}?ref=${encodeURIComponent(conf.branch || "main")}&t=${Date.now()}`),
+        { headers: ghHeaders(conf), cache: "no-store" }
+      );
+      if (!res.ok) {
+        // 目录还不存在（404）就当作空图库
+        repoImages = res.status === 404 ? [] : repoImages;
+        return repoImages;
+      }
+      const arr = await res.json();
+      repoImages = (Array.isArray(arr) ? arr : [])
+        .filter((f) => f.type === "file" && /\.(jpe?g|png|webp|gif|avif)$/i.test(f.name))
+        .map((f) => ({
+          id: "repo:" + f.path,
+          name: f.name.replace(/\.[^.]+$/, "").slice(0, 14),
+          type: "repo",
+          path: f.path,
+          size: f.size || 0,
+        }));
+      writeRepoCache(repoImages);
+      return repoImages;
+    } catch {
+      return repoImages;
+    }
+  }
+
+  /** 把本地图片压好之后直接写进仓库，两端从此共用这一份 */
+  async function uploadRepoImage(file) {
+    const conf = ghConf();
+    if (!conf) throw new Error("需要先在「云同步」里配置仓库和 Token");
+    if (!file || !/^image\//.test(file.type)) throw new Error("请选择图片文件");
+
+    const dataUrl = await blobToDataURL(file, 1280);
+    const base64 = String(dataUrl).split(",")[1] || "";
+    const name = "bg-" + Date.now().toString(36) + ".jpg";
+    const path = REPO_DIR + "/" + name;
+
+    const res = await fetch(repoApi(conf, `/contents/${path}`), {
+      method: "PUT",
+      headers: { ...ghHeaders(conf), "Content-Type": "application/json" },
+      body: JSON.stringify({
+        message: `bg: add ${name}`,
+        content: base64,
+        branch: conf.branch || "main",
+      }),
+    });
+    if (!res.ok) {
+      const j = await res.json().catch(() => ({}));
+      throw new Error(j.message || "上传失败 " + res.status);
+    }
+
+    await loadRepoImages(true);
+    return find("repo:" + path);
+  }
+
+  function repoImageCount() {
+    return repoImages.length;
+  }
+
   /* ---------- 渲染 ---------- */
 
   async function resolveImage(desc) {
     if (desc.type === "url") return desc.value;
+    // 仓库图：同域相对路径，由 GitHub Pages 直接托管，两端都能取
+    if (desc.type === "repo") return encodeURI(desc.path);
     if (desc.type === "file") {
       if (urlCache.has(desc.id)) return urlCache.get(desc.id);
       const blob = await db("readonly", (s) => s.get(desc.id));
@@ -284,22 +415,15 @@ WB.bg = (function () {
     return res.blob();
   }
 
-  /** 导出图库：url 类型原样带链接，file 类型把图片转成 dataURL */
+  /**
+   * 导出图库用于云同步。
+   * 只导「链接型」自定义图——仓库图两端各自从目录读，本地图不上传，
+   * 这样同步文档能一直保持在几百字节。
+   */
   async function exportState() {
-    const out = [];
-    for (const c of customs) {
-      if (c.type === "url") {
-        out.push({ id: c.id, name: c.name, type: "url", value: c.value });
-      } else if (c.type === "file") {
-        try {
-          const blob = await db("readonly", (s) => s.get(c.id));
-          if (!blob) continue;
-          out.push({ id: c.id, name: c.name, type: "file", data: await blobToDataURL(blob) });
-        } catch {
-          /* 单张坏图不影响整体 */
-        }
-      }
-    }
+    const out = customs
+      .filter((c) => c.type === "url" && c.value)
+      .map((c) => ({ id: c.id, name: c.name, type: "url", value: c.value }));
     return { customs: out };
   }
 
@@ -376,5 +500,9 @@ WB.bg = (function () {
     current,
     exportState,
     importState,
+    loadRepoImages,
+    hydrateRepoCache,
+    uploadRepoImage,
+    repoImageCount,
   };
 })();
