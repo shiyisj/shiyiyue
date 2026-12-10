@@ -815,6 +815,14 @@
   const yearEl = $("year");
   if (yearEl) yearEl.textContent = new Date().getFullYear();
 
+  // 设置面板底部显示当前资源版本，便于确认设备是否已加载到最新代码
+  (function showVersion() {
+    const el = document.querySelector(".sheet__ver");
+    const tag = document.querySelector('script[src*="home.js"]');
+    const m = tag && tag.src.match(/[?&]v=([\w]+)/);
+    if (el && m) el.textContent += " · v" + m[1];
+  })();
+
   if (WB.bg) WB.bg.random().then(renderBgGrid);
   else renderBgGrid();
 
