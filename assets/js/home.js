@@ -41,7 +41,7 @@
   }
 
   const GROUPS = [
-    { id: "work", label: "学习工作" },
+    { id: "work", label: "学习" },
     { id: "fun", label: "娱乐" },
   ];
 
@@ -58,7 +58,7 @@
     google: { label: "Google", url: "https://www.google.com/search?q=" },
   };
 
-  /** 旧数据没有 group 字段，统一归到「学习工作」 */
+  /** 旧数据没有 group 字段，统一归到「学习」 */
   function normalizeLinks(arr) {
     if (!Array.isArray(arr)) return null;
     return arr
@@ -135,20 +135,11 @@
     }
   }
 
-  let calDayKey = "";
-
   function tick() {
     const now = new Date();
     if (!timeFmt) buildFormatters();
     if (clockEl) clockEl.textContent = timeFmt.format(now);
     if (dateEl) dateEl.textContent = `${dateFmt.format(now)} ${weekFmt.format(now)}`;
-
-    // 跨天时把日历上的「今天」挪过去
-    const key = `${now.getFullYear()}-${now.getMonth()}-${now.getDate()}`;
-    if (key !== calDayKey) {
-      calDayKey = key;
-      renderCalendar();
-    }
   }
 
   const WEATHER_TEXT = {
@@ -922,64 +913,6 @@
     });
   }
 
-  /* ---------------- 日历 ---------------- */
-
-  const calGrid = $("cal-grid");
-  const calMonthEl = $("cal-month");
-
-  let calCursor = new Date();
-  calCursor = new Date(calCursor.getFullYear(), calCursor.getMonth(), 1);
-
-  function renderCalendar() {
-    if (!calGrid || !calMonthEl) return;
-
-    const y = calCursor.getFullYear();
-    const m = calCursor.getMonth();
-    calMonthEl.textContent = `${y} 年 ${m + 1} 月`;
-
-    const today = new Date();
-    const sameMonth = today.getFullYear() === y && today.getMonth() === m;
-
-    const lead = (new Date(y, m, 1).getDay() + 6) % 7;   // 周一当第一列
-    const days = new Date(y, m + 1, 0).getDate();
-    const prevDays = new Date(y, m, 0).getDate();
-
-    const cells = [];
-    for (let i = lead - 1; i >= 0; i--) cells.push({ d: prevDays - i, out: true });
-    for (let d = 1; d <= days; d++) cells.push({ d, out: false });
-    for (let d = 1; cells.length % 7; d++) cells.push({ d, out: true });
-
-    const frag = document.createDocumentFragment();
-    for (const c of cells) {
-      const el = document.createElement("span");
-      el.className = "cal__day" + (c.out ? " is-out" : "");
-      if (!c.out && sameMonth && c.d === today.getDate()) el.classList.add("is-today");
-      el.textContent = c.d;
-      frag.appendChild(el);
-    }
-    calGrid.replaceChildren(frag);
-  }
-
-  function shiftMonth(n) {
-    calCursor = new Date(calCursor.getFullYear(), calCursor.getMonth() + n, 1);
-    renderCalendar();
-  }
-
-  const calPrev = $("cal-prev");
-  if (calPrev) calPrev.addEventListener("click", () => shiftMonth(-1));
-
-  const calNext = $("cal-next");
-  if (calNext) calNext.addEventListener("click", () => shiftMonth(1));
-
-  const calMonthBtn = $("cal-month");
-  if (calMonthBtn) {
-    calMonthBtn.addEventListener("click", () => {
-      const now = new Date();
-      calCursor = new Date(now.getFullYear(), now.getMonth(), 1);
-      renderCalendar();
-    });
-  }
-
   /* ---------------- 设置：链接 ---------------- */
 
   /** 链接变动后推一次云同步（未开启时静默跳过） */
@@ -1105,7 +1038,6 @@
   renderToolbar();
   renderLinkList();
   renderMemo();
-  renderCalendar();
   initEnv();
 
   /* ---------------- 供云同步调用 ---------------- */
