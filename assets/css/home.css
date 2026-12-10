@@ -131,14 +131,6 @@ body[data-bg="mountain"] .veil {
     radial-gradient(118% 88% at 50% 40%, rgba(4, 10, 13, 0.06) 0%, rgba(4, 10, 13, 0.48) 100%);
 }
 
-.fx {
-  position: fixed;
-  inset: 0;
-  z-index: 2;
-  pointer-events: none;
-  opacity: 0.9;
-}
-
 /* ---------------- 页面骨架 ---------------- */
 
 .home {
