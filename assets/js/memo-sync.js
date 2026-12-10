@@ -25,8 +25,12 @@
   let pushTimer = null;
   let pullTimer = null;
   let lastSha = null;             // 上次同步到的文件 sha
-  let pendingRemote = null;       // 输入中暂存的远端数据
+  let pendingSnap = null;         // 输入中暂存的远端快照
   let editing = false;            // 备忘录输入框是否聚焦
+  let dirty = false;              // 本地有未推送的改动
+  let bgCache = null;             // 背景图库导出的缓存（图片压缩较慢，只在变更后重算）
+
+  const MAX_DOC = 2 * 1024 * 1024; // 明文上限 2MB，加密后约 4MB
 
   function status(msg, kind) {
     const el = $("sync-status");
@@ -131,13 +135,23 @@
     };
   }
 
+  function b64ToText(b64) {
+    const bin = atob(String(b64 || "").replace(/\s/g, ""));
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return new TextDecoder().decode(bytes);
+  }
+
   /** 读远端：返回 { doc, sha }；不存在返回 null */
   async function ghGet() {
     const [owner, repo] = conf.repo.split("/");
     if (!owner || !repo) throw new Error("仓库格式应为 owner/repo");
-    const api = `https://api.github.com/repos/${owner}/${repo}/contents/${DOC_PATH}`;
+    const base = `https://api.github.com/repos/${owner}/${repo}`;
+    const api = `${base}/contents/${DOC_PATH}`;
+    const headers = apiHeaders();
+
     const res = await fetchTimeout(`${api}?ref=${encodeURIComponent(conf.branch)}&t=${Date.now()}`, {
-      headers: apiHeaders(),
+      headers,
     });
     if (res.status === 404) return null;
     if (!res.ok) {
@@ -145,13 +159,21 @@
       throw new Error(j.message || "拉取失败 " + res.status);
     }
     const meta = await res.json();
+
     let text = "";
-    try {
-      const bin = atob((meta.content || "").replace(/\s/g, ""));
-      const bytes = new Uint8Array(bin.length);
-      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-      text = new TextDecoder().decode(bytes);
-    } catch { throw new Error("云端文件解码失败"); }
+    if (meta.content) {
+      text = b64ToText(meta.content);
+    } else if (meta.sha) {
+      // 文件超过 1MB 时 Contents API 不返回正文，改走 Git Blobs API
+      const bres = await fetchTimeout(`${base}/git/blobs/${meta.sha}`, { headers });
+      if (!bres.ok) throw new Error("云端文件读取失败 " + bres.status);
+      const bj = await bres.json();
+      if (!bj.content) throw new Error("云端文件内容为空");
+      text = b64ToText(bj.content);
+    } else {
+      throw new Error("云端文件不可读");
+    }
+
     try { return { doc: JSON.parse(text), sha: meta.sha }; }
     catch { throw new Error("云端文件格式损坏"); }
   }
@@ -195,24 +217,97 @@
     window.dispatchEvent(new CustomEvent("memo-remote", { detail: { memos } }));
   }
 
+  /** 收集当前要同步的全部数据：备忘录 + 快捷链接 + 搜索引擎 + 背景图库 */
+  async function collectSnapshot() {
+    const snap = { v: 2, memos: currentMemos(), updated: new Date().toISOString() };
+
+    const H = window.WB && WB.home;
+    if (H) {
+      try {
+        snap.links = H.getLinks();
+        snap.engine = H.getEngine();
+      } catch { /* 首页未就绪 */ }
+    }
+
+    const B = window.WB && WB.bg;
+    if (B && B.exportState) {
+      if (bgCache === null) {
+        try { bgCache = await B.exportState(); }
+        catch { bgCache = { customs: [] }; }
+      }
+      snap.bg = bgCache;
+    }
+
+    return snap;
+  }
+
+  /** 把云端快照分发到各个模块 */
+  async function applySnapshot(snap) {
+    if (!snap) return;
+
+    if (Array.isArray(snap.memos)) {
+      if (editing) pendingSnap = snap;   // 正在打字，等失焦再套用
+      else applyRemote(snap.memos);
+    }
+
+    const H = window.WB && WB.home;
+    if (H) {
+      try {
+        if (Array.isArray(snap.links)) H.setLinks(snap.links);
+        if (snap.engine) H.setEngine(snap.engine);
+      } catch { /* ignore */ }
+    }
+
+    const B = window.WB && WB.bg;
+    if (B && B.importState && snap.bg) {
+      try { await B.importState(snap.bg); } catch { /* ignore */ }
+    }
+
+    window.dispatchEvent(new CustomEvent("sync-applied"));
+  }
+
   /** 真正写回：加密 + PUT */
   async function doPush() {
-    if (!active || !key) return;
-    if (busy) { pushTimer = setTimeout(doPush, 1500); return; } // 正在同步，稍后重试，避免丢改动
+    if (!active || !key) return false;
+    if (busy) { pushTimer = setTimeout(doPush, 1500); return false; } // 正在同步，稍后重试
     busy = true;
     try {
-      const memos = currentMemos();
-      const sealed = await C.sealVault(key, conf.saltB64, { memos });
+      const snap = await collectSnapshot();
+      let text = JSON.stringify(snap);
+      let dropped = 0;
+
+      // 超过体积上限：先丢本地图片，链接和设置照常同步
+      if (text.length > MAX_DOC && snap.bg && Array.isArray(snap.bg.customs)) {
+        const keep = snap.bg.customs.filter((c) => c.type !== "file");
+        dropped = snap.bg.customs.length - keep.length;
+        snap.bg = { customs: keep };
+        text = JSON.stringify(snap);
+      }
+      if (text.length > MAX_DOC) {
+        delete snap.bg;
+      }
+
+      const sealed = await C.sealVault(key, conf.saltB64, snap);
       await ghPut(JSON.stringify(sealed, null, 2) + "\n");
-      status("已同步 " + hhmm(), "ok");
+      dirty = false;
+      status(
+        dropped
+          ? `已同步 ${hhmm()} · ${dropped} 张本地背景过大未上传`
+          : "已同步 " + hhmm(),
+        "ok"
+      );
+      return true;
     } catch (e) {
       status("上传失败：" + (e && e.message ? e.message : "未知错误"), "err");
+      return false;
     } finally { busy = false; }
   }
 
-  /** 编辑防抖写回；页面隐藏时立即写，避免丢改动 */
-  function pushMemos() {
+  /** 任意数据变更后触发；bgChanged 表示图库变了，需要重新导出 */
+  function pushAll(bgChanged) {
     if (!active) return;
+    if (bgChanged === true) bgCache = null;
+    dirty = true;
     clearTimeout(pushTimer);
     if (document.hidden) { doPush(); return; }
     pushTimer = setTimeout(doPush, PUSH_DELAY);
@@ -221,11 +316,18 @@
   /** 拉取：sha 相同直接跳过；输入中不打断 */
   async function pull(manual) {
     if (!active || busy) return;
+
+    // 本地有未推送的改动，先推上去，避免被远端覆盖
+    if (dirty) {
+      const ok = await doPush();
+      if (!ok) return;
+    }
+
     busy = true;
     try {
       const got = await ghGet();
       if (!got) {
-        status("仓库还没有备忘录文件，编辑一条即可创建", "err");
+        status("仓库还没有同步文件，改动一条即可创建", "err");
         return;
       }
       if (got.sha && got.sha === lastSha && !manual) return; // 无变化，省掉解密和渲染
@@ -245,15 +347,10 @@
         return;
       }
 
-      const memos = Array.isArray(plain && plain.memos) ? plain.memos : [];
       lastSha = got.sha || null;
       if (got.doc.salt) conf.saltB64 = got.doc.salt; // 保持盐与云端一致
 
-      if (editing) {
-        pendingRemote = memos;   // 等输入结束再套用，避免打断手机打字
-      } else {
-        applyRemote(memos);
-      }
+      await applySnapshot(plain);
       status("已同步 · " + (manual ? "刚刚" : hhmm()), "ok");
     } catch (e) {
       status("拉取失败：" + (e && e.message ? e.message : "网络错误"), "err");
@@ -276,10 +373,10 @@
     });
     list.addEventListener("focusout", () => {
       editing = false;
-      if (pendingRemote) {
-        const m = pendingRemote;
-        pendingRemote = null;
-        applyRemote(m);
+      if (pendingSnap) {
+        const snap = pendingSnap;
+        pendingSnap = null;
+        applySnapshot(snap);
       }
     });
   }
@@ -337,9 +434,8 @@
       if (got) {
         // 远端已有：用云端内容覆盖本地
         const plain = await C.open(key, got.doc.iv, got.doc.ct);
-        const memos = Array.isArray(plain && plain.memos) ? plain.memos : [];
-        applyRemote(memos);
-        status("已同步 · 已载入云端备忘录", "ok");
+        await applySnapshot(plain);
+        status("已同步 · 已载入云端数据", "ok");
       } else {
         // 首次：把本地备忘录加密上传，建立云端文档
         status("首次同步，正在上传本地备忘录…");
@@ -356,7 +452,7 @@
     active = false;
     key = null;
     lastSha = null;
-    pendingRemote = null;
+    pendingSnap = null;
     clearInterval(pullTimer);
     clearTimeout(pushTimer);
     localStorage.removeItem(CONF_KEY);
@@ -438,7 +534,7 @@
   if (document.readyState !== "loading") watchEditing();
 
   window.WB = window.WB || {};
-  WB.memoSync = { pushMemos, isActive: () => active };
+  WB.memoSync = { pushAll, pushMemos: pushAll, isActive: () => active };
 
   const saved = readJSON(CONF_KEY, null);
   fillForm();
