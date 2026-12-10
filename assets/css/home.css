@@ -499,6 +499,11 @@ body[data-bg="mountain"] .veil {
   opacity: 1;
 }
 
+/* 深色 logo（如 GitHub）反色后才能在深色卡片上看清 */
+.tile__icon img.is-invert {
+  filter: invert(1) brightness(1.06);
+}
+
 /* 图标加载成功后隐藏底下的首字母 */
 .tile__icon.has-icon {
   color: transparent;
