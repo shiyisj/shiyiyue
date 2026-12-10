@@ -54,46 +54,6 @@ body {
   overflow-x: hidden;
 }
 
-/* ---------------- 背景场景 ---------------- */
-
-.scene {
-  position: fixed;
-  inset: 0;
-  z-index: 0;
-  overflow: hidden;
-  pointer-events: none;
-}
-
-.scene__art {
-  position: absolute;
-  inset: -2%;
-  width: 104%;
-  height: 104%;
-  display: block;
-}
-
-.scene__art .layer {
-  transform: translate3d(0, 0, 0);
-  will-change: transform;
-}
-
-.scene__grain {
-  position: absolute;
-  inset: 0;
-  background-image: url("../img/noise.png");
-  background-size: 160px 160px;
-  opacity: 0.05;
-  mix-blend-mode: overlay;
-}
-
-.scene__vignette {
-  position: absolute;
-  inset: 0;
-  background:
-    radial-gradient(125% 95% at 50% 44%, transparent 46%, rgba(6, 20, 22, 0.34) 100%),
-    linear-gradient(180deg, rgba(8, 24, 26, 0.16) 0%, transparent 24%, transparent 76%, rgba(5, 16, 18, 0.46) 100%);
-}
-
 /* ---------------- 动画偏好 ---------------- */
 
 @media (prefers-reduced-motion: reduce) {
