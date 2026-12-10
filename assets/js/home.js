@@ -227,7 +227,7 @@
 
   async function initEnv() {
     // 先在缓存里找位置，时钟第一帧就能用正确时区
-    let geo = readCache(KEY.geo, 12 * 60 * 60 * 1000);
+    let geo = readCache(KEY.geo, 30 * 60 * 1000);
     if (geo) {
       tz = geo.tz || null;
     }
@@ -252,6 +252,34 @@
     } else if (weatherEl) {
       weatherEl.textContent = "定位失败 · 仅显示本地时间";
     }
+  }
+
+  /** 点天气文字强制重新定位（清掉缓存，重新走 IP 接口） */
+  async function relocalize() {
+    if (!weatherEl) return;
+    weatherEl.textContent = "正在重新定位…";
+    try {
+      localStorage.removeItem(KEY.geo);
+      localStorage.removeItem(KEY.weather);
+    } catch {
+      /* ignore */
+    }
+    const g = await locate();
+    if (!g) {
+      weatherEl.textContent = "定位失败 · 点我再试";
+      return;
+    }
+    writeCache(KEY.geo, g);
+    tz = g.tz || null;
+    buildFormatters();
+    tick();
+    await loadWeather(g.lat, g.lon, g.city);
+  }
+
+  if (weatherEl) {
+    weatherEl.classList.add("is-clickable");
+    weatherEl.title = "点击重新定位";
+    weatherEl.addEventListener("click", relocalize);
   }
 
   /* ---------------- 搜索 ---------------- */
@@ -335,13 +363,22 @@
 
   const toolbar = $("toolbar");
 
-  function faviconOf(url) {
+  /**
+   * 图标候选地址，按优先级排列：
+   * 1. favicon.im —— 会解析站点自己的 <link rel="icon">，成功率最高
+   * 2. 站点根目录 /favicon.ico —— 直连兜底，不依赖第三方
+   * 都拿不到就退回首字母。
+   */
+  function iconSources(url) {
     try {
       const u = new URL(url);
-      if (!/^https?:$/.test(u.protocol)) return null;
-      return u.origin + "/favicon.ico";
+      if (!/^https?:$/.test(u.protocol)) return [];
+      return [
+        `https://favicon.im/${u.hostname}?larger=true`,
+        u.origin + "/favicon.ico",
+      ];
     } catch {
-      return null;
+      return [];
     }
   }
 
@@ -361,13 +398,25 @@
       icon.className = "tile__icon";
       icon.textContent = (link.name || "?").trim().charAt(0);
 
-      const fav = faviconOf(link.url);
-      if (fav) {
+      const srcs = iconSources(link.url);
+      if (srcs.length) {
         const img = document.createElement("img");
         img.alt = "";
-        img.addEventListener("load", () => img.classList.add("is-loaded"));
-        img.addEventListener("error", () => img.remove());
-        img.src = fav;
+        img.referrerPolicy = "no-referrer";
+        img.decoding = "async";
+        img.loading = "lazy";
+
+        let i = 0;
+        img.addEventListener("load", () => {
+          icon.classList.add("has-icon");
+          img.classList.add("is-loaded");
+        });
+        img.addEventListener("error", () => {
+          i += 1;
+          if (i < srcs.length) img.src = srcs[i];
+          else img.remove();
+        });
+        img.src = srcs[0];
         icon.appendChild(img);
       }
 
@@ -668,6 +717,15 @@
 
   /* ---------------- 设置：链接 ---------------- */
 
+  /** 链接变动后推一次云同步（未开启时静默跳过） */
+  function syncPush() {
+    try {
+      if (window.WB && WB.memoSync && WB.memoSync.pushAll) WB.memoSync.pushAll();
+    } catch {
+      /* 云同步未开启 */
+    }
+  }
+
   function renderLinkList() {
     const box = $("link-list");
     if (!box) return;
@@ -696,6 +754,7 @@
         writeJSON(KEY.links, links);
         renderLinkList();
         renderToolbar();
+        syncPush();
       });
 
       row.appendChild(del);
@@ -721,6 +780,7 @@
       urlInput.value = "";
       renderLinkList();
       renderToolbar();
+      syncPush();
       nameInput.focus();
     });
   }
@@ -763,6 +823,30 @@
   renderLinkList();
   renderMemo();
   initEnv();
+
+  /* ---------------- 供云同步调用 ---------------- */
+
+  window.WB = window.WB || {};
+  WB.home = {
+    getLinks: () => links.map((l) => ({ name: l.name, url: l.url })),
+    setLinks: (arr) => {
+      if (!Array.isArray(arr)) return;
+      links = arr
+        .filter((x) => x && typeof x.url === "string" && x.url)
+        .map((x) => ({ name: String(x.name || x.url).slice(0, 24), url: x.url }));
+      writeJSON(KEY.links, links);
+      renderToolbar();
+      renderLinkList();
+    },
+    getEngine: () => engine,
+    setEngine: (name) => setEngine(name, true),
+  };
+
+  /* 云端数据套用后，刷新依赖图库/链接的设置面板 */
+  window.addEventListener("sync-applied", () => {
+    renderBgGrid();
+    renderLinkList();
+  });
 
   if (window.matchMedia("(pointer: fine)").matches && q) {
     setTimeout(() => q.focus(), 320);
