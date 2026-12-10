@@ -416,6 +416,7 @@
     saveTimer = setTimeout(() => {
       writeJSON(KEY.memo, memos);
       if (memoHint) memoHint.textContent = "已保存 " + memoStamp();
+      if (WB.memoSync && WB.memoSync.isActive()) WB.memoSync.pushMemos(memos);
     }, 350);
   }
 
@@ -473,6 +474,7 @@
         memos.splice(index, 1);
         writeJSON(KEY.memo, memos);
         renderMemo();
+        if (WB.memoSync && WB.memoSync.isActive()) WB.memoSync.pushMemos(memos);
       });
 
       item.append(check, text, del);
@@ -485,6 +487,7 @@
     memos.push({ id: "m" + Date.now().toString(36), text: "", done: false });
     writeJSON(KEY.memo, memos);
     renderMemo();
+    if (WB.memoSync && WB.memoSync.isActive()) WB.memoSync.pushMemos(memos);
     const items = memoList.querySelectorAll(".memo__text");
     const last = items[items.length - 1];
     if (last) {
@@ -495,6 +498,16 @@
 
   const memoAdd = $("memo-add");
   if (memoAdd) memoAdd.addEventListener("click", addMemo);
+
+  // 云端拉到新备忘录时替换本地视图
+  window.addEventListener("memo-remote", (e) => {
+    const incoming = e.detail && e.detail.memos;
+    if (!Array.isArray(incoming)) return;
+    memos = incoming;
+    writeJSON(KEY.memo, memos);
+    renderMemo();
+    if (memoHint) memoHint.textContent = "已同步 " + memoStamp();
+  });
 
   // 另一个标签页改了数据时，当前页实时跟上
   window.addEventListener("storage", (e) => {

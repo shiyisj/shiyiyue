@@ -138,9 +138,26 @@
         </div>
       </section>
 
+      <section class="set" id="set-sync">
+        <h3>备忘录云同步</h3>
+        <p class="set__hint">复用后台的 GitHub 配置，备忘录加密后存进仓库，手机和电脑就能互通。密码只用于加密，不会上传。</p>
+        <div class="set__stack">
+          <input class="input" id="sync-repo" placeholder="仓库 owner/repo（默认读后台配置）" />
+          <input class="input" id="sync-branch" placeholder="分支，默认 main" />
+          <input class="input" id="sync-token" type="password" placeholder="GitHub Token（Contents 读写）" />
+          <input class="input" id="sync-password" type="password" placeholder="后台密码（用于加密）" />
+        </div>
+        <div class="sync-actions">
+          <button class="btn btn--sm" type="button" id="sync-enable">开启同步</button>
+          <button class="btn btn--sm btn--ghost" type="button" id="sync-now">立即同步</button>
+          <button class="btn btn--sm btn--ghost" type="button" id="sync-off">关闭</button>
+        </div>
+        <p class="set__hint sync-status" id="sync-status"></p>
+      </section>
+
       <section class="set">
         <h3>数据</h3>
-        <p class="set__hint">链接、备忘录、背景设置都存在这台浏览器里。</p>
+        <p class="set__hint">链接、备忘录、背景设置都存在这台浏览器里；开启云同步后备忘录会加密存到 GitHub。</p>
         <button class="btn btn--sm btn--danger" type="button" id="reset-all">恢复默认</button>
       </section>
 
@@ -148,9 +165,11 @@
   </aside>
 </div>
 
+<script src="assets/js/crypto.js" defer></script>
 <script src="assets/js/scene.js" defer></script>
 <script src="assets/js/bg.js" defer></script>
 <script src="assets/js/fx.js" defer></script>
 <script src="assets/js/home.js" defer></script>
+<script src="assets/js/memo-sync.js" defer></script>
 </body>
 </html>

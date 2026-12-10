@@ -929,6 +929,26 @@ body[data-bg="mountain"] .veil {
   color: #fff;
 }
 
+.sync-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+  flex-wrap: wrap;
+}
+
+.sync-status {
+  margin: 10px 0 0 !important;
+  min-height: 1.4em;
+}
+
+.sync-status.is-ok {
+  color: #9fdcbd !important;
+}
+
+.sync-status.is-err {
+  color: #ffb3b3 !important;
+}
+
 /* ---------------- 表单控件（首页自带一份） ---------------- */
 
 .input {
