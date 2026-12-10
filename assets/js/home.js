@@ -19,7 +19,7 @@
     links: "wb_links_v1",
     engine: "wb_engine_v1",
     memo: "wb_memo_v1",
-    geo: "wb_env_geo_v2",
+    geo: "wb_env_geo_v3",   // v3：地名统一简体中文，旧缓存作废
     weather: "wb_env_weather_v1",
   };
 
@@ -145,47 +145,72 @@
     }
   }
 
+  /** 用经纬度反查简体中文地名；失败就退回原始城市名 */
+  async function zhPlace(lat, lon, fallback) {
+    try {
+      const res = await fetchWithTimeout(
+        "https://api.bigdatacloud.net/data/reverse-geocode-client" +
+          `?latitude=${lat}&longitude=${lon}&localityLanguage=zh-Hans`,
+        5000
+      );
+      const j = await res.json();
+      const name = (j && (j.city || j.locality || j.principalSubdivision)) || "";
+      if (name && /[\u4e00-\u9fa5]/.test(name)) {
+        // 「京都市」→「京都」，「东京都」保持不动
+        return name.length >= 3 && /市$/.test(name) ? name.slice(0, -1) : name;
+      }
+    } catch {
+      /* 反查失败就用原文 */
+    }
+    return fallback || "";
+  }
+
   async function locate() {
+    let hit = null;
+
     // 主：ipwho.is（zh-CN 参数让城市/地区返回中文）
     try {
       const res = await fetchWithTimeout("https://ipwho.is/?lang=zh-CN");
       const j = await res.json();
       if (j && j.success !== false && typeof j.latitude === "number") {
-        return {
-          city: j.city || j.region || "",
-          lat: j.latitude,
-          lon: j.longitude,
-          tz: j.timezone && j.timezone.id,
-        };
+        hit = { city: j.city || j.region || "", lat: j.latitude, lon: j.longitude, tz: j.timezone && j.timezone.id };
       }
     } catch {
       /* 换下一个 */
     }
 
     // 备：api.ip.sb（英文地名，但稳定、跨域开放）
-    try {
-      const res = await fetchWithTimeout("https://api.ip.sb/geoip");
-      const j = await res.json();
-      if (j && typeof j.latitude === "number") {
-        return { city: j.city || j.region || "", lat: j.latitude, lon: j.longitude, tz: j.timezone };
+    if (!hit) {
+      try {
+        const res = await fetchWithTimeout("https://api.ip.sb/geoip");
+        const j = await res.json();
+        if (j && typeof j.latitude === "number") {
+          hit = { city: j.city || j.region || "", lat: j.latitude, lon: j.longitude, tz: j.timezone };
+        }
+      } catch {
+        /* 换下一个 */
       }
-    } catch {
-      /* 换下一个 */
     }
 
     // 再备：ipinfo.io（loc 形如 "纬度,经度"）
-    try {
-      const res = await fetchWithTimeout("https://ipinfo.io/json");
-      const j = await res.json();
-      const loc = j && typeof j.loc === "string" ? j.loc.split(",").map(Number) : [];
-      if (loc.length === 2 && loc.every(Number.isFinite)) {
-        return { city: j.city || j.region || "", lat: loc[0], lon: loc[1], tz: j.timezone };
+    if (!hit) {
+      try {
+        const res = await fetchWithTimeout("https://ipinfo.io/json");
+        const j = await res.json();
+        const loc = j && typeof j.loc === "string" ? j.loc.split(",").map(Number) : [];
+        if (loc.length === 2 && loc.every(Number.isFinite)) {
+          hit = { city: j.city || j.region || "", lat: loc[0], lon: loc[1], tz: j.timezone };
+        }
+      } catch {
+        /* 放弃定位 */
       }
-    } catch {
-      /* 放弃定位 */
     }
 
-    return null;
+    if (!hit) return null;
+
+    // 统一用中文反查覆盖：各源语言不一致（有的英文、有的繁体），反查失败才退回原值
+    hit.city = await zhPlace(hit.lat, hit.lon, hit.city);
+    return hit;
   }
 
   function showWeather(temp, code, city) {
@@ -228,6 +253,8 @@
   async function initEnv() {
     // 先在缓存里找位置，时钟第一帧就能用正确时区
     let geo = readCache(KEY.geo, 30 * 60 * 1000);
+    // 老缓存里可能是英文地名（Tokyo），直接作废重新定位
+    if (geo && !/[\u4e00-\u9fa5]/.test(geo.city || "")) geo = null;
     if (geo) {
       tz = geo.tz || null;
     }
@@ -369,6 +396,32 @@
    * 2. 站点根目录 /favicon.ico —— 直连兜底，不依赖第三方
    * 都拿不到就退回首字母。
    */
+  // 这些站的 logo 本身是深色（GitHub 是 #24292E），放深色卡片上等于隐形，需要反色
+  const DARK_ICON_HOSTS = [
+    "github.com",
+    "x.com",
+    "twitter.com",
+    "medium.com",
+    "notion.so",
+    "notion.site",
+    "vercel.com",
+    "openai.com",
+    "chatgpt.com",
+    "apple.com",
+    "threads.net",
+    "linear.app",
+    "developer.mozilla.org",
+  ];
+
+  function isDarkIcon(url) {
+    try {
+      const h = new URL(url).hostname.toLowerCase().replace(/^www\./, "");
+      return DARK_ICON_HOSTS.some((d) => h === d || h.endsWith("." + d));
+    } catch {
+      return false;
+    }
+  }
+
   function iconSources(url) {
     try {
       const u = new URL(url);
@@ -405,6 +458,7 @@
         img.referrerPolicy = "no-referrer";
         img.decoding = "async";
         img.loading = "lazy";
+        if (isDarkIcon(link.url)) img.classList.add("is-invert");
 
         let i = 0;
         img.addEventListener("load", () => {
