@@ -24,7 +24,6 @@ WB.bg = (function () {
   ];
 
   const el = document.getElementById("bg");
-  const scene = document.getElementById("scene");
   const urlCache = new Map();
 
   let customs = [];
@@ -327,11 +326,9 @@ WB.bg = (function () {
     if (desc.type === "scene") {
       el.dataset.scene = desc.id;
       el.style.removeProperty("--bg-image");
-      if (scene) scene.hidden = desc.id !== "mountain";
     } else {
       el.dataset.scene = "image";
       el.style.setProperty("--bg-image", `url("${url}")`);
-      if (scene) scene.hidden = true;
     }
 
     currentId = desc.id;
