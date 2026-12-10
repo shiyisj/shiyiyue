@@ -892,6 +892,27 @@ body[data-bg="mountain"] .veil {
   justify-content: center;
 }
 
+.set__row .set__file {
+  width: auto;
+  flex: 1;
+}
+
+.bg-card__tag {
+  position: absolute;
+  left: 5px;
+  bottom: 5px;
+  padding: 1px 5px;
+  border-radius: 5px;
+  font-size: 9px;
+  letter-spacing: 0.04em;
+  color: rgba(255, 255, 255, 0.86);
+  background: rgba(6, 20, 22, 0.62);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  pointer-events: none;
+}
+
 .link-list {
   display: flex;
   flex-direction: column;
