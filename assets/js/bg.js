@@ -184,7 +184,14 @@ WB.bg = (function () {
 
     const dataUrl = await blobToDataURL(file, 1280);
     const base64 = String(dataUrl).split(",")[1] || "";
-    const name = "bg-" + Date.now().toString(36) + ".jpg";
+    if (!base64) throw new Error("图片压缩失败，换一张试试");
+
+    const d = new Date();
+    const pad = (n) => String(n).padStart(2, "0");
+    const stamp =
+      d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + "-" +
+      pad(d.getHours()) + pad(d.getMinutes()) + pad(d.getSeconds());
+    const name = `bg-${stamp}.jpg`;
     const path = REPO_DIR + "/" + name;
 
     const res = await fetch(repoApi(conf, `/contents/${path}`), {
@@ -203,6 +210,44 @@ WB.bg = (function () {
 
     await loadRepoImages(true);
     return find("repo:" + path);
+  }
+
+  /** 从仓库里删掉一张图：先取 sha，再 DELETE */
+  async function deleteRepoImage(path) {
+    const conf = ghConf();
+    if (!conf) throw new Error("需要先在设置里配置仓库和 Token");
+    if (!path) throw new Error("缺少文件路径");
+
+    const branch = conf.branch || "main";
+    const metaRes = await fetch(
+      repoApi(conf, `/contents/${path}?ref=${encodeURIComponent(branch)}&t=${Date.now()}`),
+      { headers: ghHeaders(conf), cache: "no-store" }
+    );
+    if (!metaRes.ok) {
+      const j = await metaRes.json().catch(() => ({}));
+      throw new Error(j.message || `读取文件信息失败 ${metaRes.status}`);
+    }
+    const meta = await metaRes.json();
+    if (!meta || !meta.sha) throw new Error("拿不到文件的 sha，无法删除");
+
+    const res = await fetch(repoApi(conf, `/contents/${path}`), {
+      method: "DELETE",
+      headers: { ...ghHeaders(conf), "Content-Type": "application/json" },
+      body: JSON.stringify({
+        message: `bg: delete ${path.split("/").pop()}`,
+        sha: meta.sha,
+        branch,
+      }),
+    });
+    if (!res.ok) {
+      const j = await res.json().catch(() => ({}));
+      const msg = j.message || `删除失败 ${res.status}`;
+      throw new Error(/Resource not accessible|403/.test(msg) ? "Token 没有写权限，换一个有 contents 写权限的 Token" : msg);
+    }
+
+    repoImages = repoImages.filter((b) => b.path !== path);
+    writeRepoCache(repoImages);
+    return true;
   }
 
   function repoImageCount() {
@@ -503,6 +548,7 @@ WB.bg = (function () {
     loadRepoImages,
     hydrateRepoCache,
     uploadRepoImage,
+    deleteRepoImage,
     repoImageCount,
   };
 })();
