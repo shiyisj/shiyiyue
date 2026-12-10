@@ -207,6 +207,7 @@ WB.bg = (function () {
     };
     customs.push(desc);
     saveCustoms();
+    notifySync();
     return desc;
   }
 
@@ -222,6 +223,7 @@ WB.bg = (function () {
     await db("readwrite", (s) => s.put(file, desc.id));
     customs.push(desc);
     saveCustoms();
+    notifySync();
     return desc;
   }
 
@@ -240,6 +242,108 @@ WB.bg = (function () {
         URL.revokeObjectURL(urlCache.get(id));
         urlCache.delete(id);
       }
+    }
+    notifySync();
+  }
+
+  /* ---------- 云同步：导出 / 导入图库 ---------- */
+
+  /** 本地图片压到最长边 1600、JPEG 0.82，体积通常 150–350KB，适合塞进同步文档 */
+  function blobToDataURL(blob, maxSide) {
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      const objUrl = URL.createObjectURL(blob);
+      img.onload = () => {
+        try {
+          const limit = maxSide || 1600;
+          const scale = Math.min(1, limit / Math.max(img.width, img.height));
+          const w = Math.max(1, Math.round(img.width * scale));
+          const h = Math.max(1, Math.round(img.height * scale));
+          const cv = document.createElement("canvas");
+          cv.width = w;
+          cv.height = h;
+          const ctx = cv.getContext("2d");
+          ctx.drawImage(img, 0, 0, w, h);
+          resolve(cv.toDataURL("image/jpeg", 0.82));
+        } catch (e) {
+          reject(e);
+        } finally {
+          URL.revokeObjectURL(objUrl);
+        }
+      };
+      img.onerror = () => {
+        URL.revokeObjectURL(objUrl);
+        reject(new Error("图片解码失败"));
+      };
+      img.src = objUrl;
+    });
+  }
+
+  async function dataURLToBlob(dataUrl) {
+    const res = await fetch(dataUrl);
+    return res.blob();
+  }
+
+  /** 导出图库：url 类型原样带链接，file 类型把图片转成 dataURL */
+  async function exportState() {
+    const out = [];
+    for (const c of customs) {
+      if (c.type === "url") {
+        out.push({ id: c.id, name: c.name, type: "url", value: c.value });
+      } else if (c.type === "file") {
+        try {
+          const blob = await db("readonly", (s) => s.get(c.id));
+          if (!blob) continue;
+          out.push({ id: c.id, name: c.name, type: "file", data: await blobToDataURL(blob) });
+        } catch {
+          /* 单张坏图不影响整体 */
+        }
+      }
+    }
+    return { customs: out };
+  }
+
+  /** 导入图库：远端为准；远端缺 data 的本地图保留 */
+  async function importState(state) {
+    if (!state || !Array.isArray(state.customs)) return false;
+
+    const next = [];
+    for (const c of state.customs) {
+      if (!c || !c.id || !c.type) continue;
+
+      if (c.type === "url" && c.value) {
+        next.push({ id: c.id, name: c.name || "自定义", type: "url", value: c.value });
+      } else if (c.type === "file") {
+        if (c.data) {
+          try {
+            const blob = await dataURLToBlob(c.data);
+            await db("readwrite", (s) => s.put(blob, c.id));
+            next.push({ id: c.id, name: c.name || "本地图片", type: "file" });
+          } catch {
+            /* 写不进去就跳过这一张 */
+          }
+        } else {
+          const exist = customs.find((x) => x.id === c.id);
+          if (exist) next.push(exist);
+        }
+      }
+    }
+
+    customs = next;
+    saveCustoms();
+
+    // 当前背景若已不在图库里，退回内置场景
+    if (currentId && !find(currentId)) {
+      try { await apply("aurora", false); } catch { /* ignore */ }
+    }
+    return true;
+  }
+
+  function notifySync() {
+    try {
+      if (window.WB && WB.memoSync && WB.memoSync.pushAll) WB.memoSync.pushAll(true);
+    } catch {
+      /* 云同步未开启 */
     }
   }
 
@@ -270,5 +374,7 @@ WB.bg = (function () {
     remove,
     previewOf,
     current,
+    exportState,
+    importState,
   };
 })();
