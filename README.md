@@ -140,4 +140,4 @@ git push
 | 默认搜索引擎 | 同上，`ENGINES` 与 `engine` 初值 |
 | 内置背景配色 | `assets/css/home.css` 的 `[data-scene="…"]` |
 | 首页布局比例 | `home.css` 的 `.search`（宽度）/ `.center`（垂直位置） |
-| 头像 / 图标 | `assets/img/favicon.svg` |
+| 头像 / 图标 | `assets/img/favicon.png`（128px）、`assets/img/apple-touch-icon.png`（180px） |
