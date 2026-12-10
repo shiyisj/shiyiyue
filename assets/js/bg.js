@@ -17,9 +17,6 @@ WB.bg = (function () {
 
   const BUILTINS = [
     { id: "aurora", name: "极光", type: "scene" },
-    { id: "dusk", name: "黄昏", type: "scene" },
-    { id: "forest", name: "雾林", type: "scene" },
-    { id: "mountain", name: "雪山", type: "scene" },
   ];
 
   const el = document.getElementById("bg");

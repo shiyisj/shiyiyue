@@ -19,7 +19,7 @@
     links: "wb_links_v1",
     engine: "wb_engine_v1",
     memo: "wb_memo_v1",
-    geo: "wb_env_geo_v1",
+    geo: "wb_env_geo_v2",
     weather: "wb_env_weather_v1",
   };
 
@@ -100,15 +100,15 @@
   function buildFormatters() {
     const base = tz ? { timeZone: tz } : {};
     try {
-      timeFmt = new Intl.DateTimeFormat("en-GB", {
+      timeFmt = new Intl.DateTimeFormat("zh-CN", {
         ...base,
-        hour12: false,
+        hourCycle: "h23",
         hour: "2-digit",
         minute: "2-digit",
         second: "2-digit",
       });
-      dateFmt = new Intl.DateTimeFormat("zh-CN", { ...base, month: "numeric", day: "numeric" });
-      weekFmt = new Intl.DateTimeFormat("zh-CN", { ...base, weekday: "short" });
+      dateFmt = new Intl.DateTimeFormat("zh-CN", { ...base, month: "long", day: "numeric" });
+      weekFmt = new Intl.DateTimeFormat("zh-CN", { ...base, weekday: "long" });
     } catch {
       tz = null;
       timeFmt = null;
@@ -146,9 +146,9 @@
   }
 
   async function locate() {
-    // 主：ipwho.is
+    // 主：ipwho.is（zh-CN 参数让城市/地区返回中文）
     try {
-      const res = await fetchWithTimeout("https://ipwho.is/");
+      const res = await fetchWithTimeout("https://ipwho.is/?lang=zh-CN");
       const j = await res.json();
       if (j && j.success !== false && typeof j.latitude === "number") {
         return {
@@ -540,6 +540,8 @@
 
   function openSheet(sectionId) {
     if (!sheet) return;
+    const syncSheet = $("sync-sheet");
+    if (syncSheet) syncSheet.hidden = true;
     sheet.hidden = false;
     document.body.style.overflow = "hidden";
     if (sectionId) {

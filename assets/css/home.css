@@ -183,6 +183,14 @@ body[data-bg="mountain"] .veil {
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
   box-shadow: 0 8px 24px -12px rgba(0, 0, 0, 0.8), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  color: #fff;
+  cursor: pointer;
+  transition: background-color 0.22s var(--ease), transform 0.22s var(--ease);
+}
+
+.brand__mark:hover {
+  background: rgba(255, 255, 255, 0.24);
+  transform: translateY(-1px);
 }
 
 .brand__name {
@@ -332,7 +340,7 @@ body[data-bg="mountain"] .veil {
 
 .engine__menu {
   position: absolute;
-  top: calc(100% + 10px);
+  bottom: calc(100% + 10px);
   left: 0;
   min-width: 132px;
   padding: 6px;
@@ -927,6 +935,92 @@ body[data-bg="mountain"] .veil {
 .seg button.is-active {
   background: rgba(255, 255, 255, 0.13);
   color: #fff;
+}
+
+.set-entry {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  border-radius: 11px;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  background: rgba(255, 255, 255, 0.05);
+  color: #fff;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.2s var(--ease), border-color 0.2s var(--ease);
+}
+
+.set-entry:hover {
+  background: rgba(255, 255, 255, 0.1);
+  border-color: rgba(255, 255, 255, 0.16);
+}
+
+.set-entry__icon {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 9px;
+  display: grid;
+  place-items: center;
+  background: rgba(150, 220, 195, 0.14);
+  color: #a6e0c6;
+}
+
+.set-entry__icon svg {
+  width: 20px;
+  height: 20px;
+}
+
+.set-entry__text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.set-entry__text strong {
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.set-entry__text small {
+  font-size: 11px;
+  color: var(--ink-faint);
+}
+
+.set-entry__arrow {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  opacity: 0.5;
+}
+
+.sync-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: none;
+  background: transparent;
+  color: rgba(240, 247, 244, 0.7);
+  font-family: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+  padding: 6px 8px 6px 0;
+  border-radius: 8px;
+  transition: color 0.2s var(--ease);
+}
+
+.sync-back:hover {
+  color: #fff;
+}
+
+.sync-back svg {
+  width: 16px;
+  height: 16px;
 }
 
 .sync-actions {

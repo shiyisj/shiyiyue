@@ -25,17 +25,10 @@
 <main class="home">
 
   <header class="topbar">
-    <a class="brand" href="./" aria-label="十一月">
-      <span class="brand__mark">十一</span>
-      <span class="brand__name">十一月</span>
-    </a>
-
-    <button class="icon-btn" id="settings-btn" type="button" aria-label="设置" title="设置">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
-        <circle cx="12" cy="12" r="3.1" />
-        <path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1 1.55V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.11-1.55 1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.7 1.7 0 0 0 .34-1.87 1.7 1.7 0 0 0-1.55-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.55-1.11 1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.7 1.7 0 0 0 1.87.34H9a1.7 1.7 0 0 0 1-1.55V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.55 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87V9a1.7 1.7 0 0 0 1.55 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z" />
-      </svg>
-    </button>
+    <div class="brand">
+      <button class="brand__mark" id="settings-btn" type="button" aria-label="打开设置" title="设置">十一</button>
+      <span class="brand__name">十一月小站</span>
+    </div>
   </header>
 
   <div class="center">
@@ -102,6 +95,19 @@
 
     <div class="sheet__body">
 
+      <section class="set">
+        <button class="set-entry" id="sync-entry" type="button">
+          <span class="set-entry__icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 18h10a4 4 0 0 0 .4-7.98A6 6 0 0 0 5.7 9.2 3.5 3.5 0 0 0 7 18Z" /></svg>
+          </span>
+          <span class="set-entry__text">
+            <strong>云同步</strong>
+            <small id="sync-entry-hint">让手机和电脑共享备忘录</small>
+          </span>
+          <svg class="set-entry__arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 5 7 7-7 7" /></svg>
+        </button>
+      </section>
+
       <section class="set" id="set-bg">
         <h3>背景</h3>
         <p class="set__hint">每次刷新随机换一张。点一下立即切换。</p>
@@ -129,16 +135,33 @@
         </div>
       </section>
 
-      <section class="set" id="set-engine">
-        <h3>搜索引擎</h3>
-        <p class="set__hint">默认 Bing。</p>
-        <div class="seg" id="engine-seg">
-          <button type="button" data-engine="bing">Bing</button>
-          <button type="button" data-engine="google">Google</button>
-        </div>
+      <section class="set">
+        <h3>数据</h3>
+        <p class="set__hint">链接、备忘录、背景设置都存在这台浏览器里；云同步可让备忘录跨设备共享。</p>
+        <button class="btn btn--sm btn--danger" type="button" id="reset-all">恢复默认</button>
       </section>
 
-      <section class="set" id="set-sync">
+    </div>
+  </aside>
+</div>
+
+<!-- 云同步子面板 -->
+<div class="sheet" id="sync-sheet" hidden>
+  <div class="sheet__mask" data-sync-close></div>
+  <aside class="sheet__panel" role="dialog" aria-modal="true" aria-label="云同步">
+    <header class="sheet__head">
+      <button class="sync-back" type="button" id="sync-back" aria-label="返回设置">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 5-7 7 7 7" /></svg>
+        <span>设置</span>
+      </button>
+      <h2>云同步</h2>
+      <button class="icon-btn icon-btn--sm" type="button" data-sync-close aria-label="关闭">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18" /></svg>
+      </button>
+    </header>
+
+    <div class="sheet__body">
+      <section class="set">
         <h3>备忘录云同步</h3>
         <p class="set__hint">复用后台的 GitHub 配置，备忘录加密后存进仓库，手机和电脑就能互通。密码只用于加密，不会上传。</p>
         <div class="set__stack">
@@ -154,13 +177,6 @@
         </div>
         <p class="set__hint sync-status" id="sync-status"></p>
       </section>
-
-      <section class="set">
-        <h3>数据</h3>
-        <p class="set__hint">链接、备忘录、背景设置都存在这台浏览器里；开启云同步后备忘录会加密存到 GitHub。</p>
-        <button class="btn btn--sm btn--danger" type="button" id="reset-all">恢复默认</button>
-      </section>
-
     </div>
   </aside>
 </div>

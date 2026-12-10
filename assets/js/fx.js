@@ -6,12 +6,13 @@
   "use strict";
 
   const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const coarse = window.matchMedia("(pointer: coarse)").matches; // 触屏设备（手机）
   const canvas = document.getElementById("fx");
   const bgEl = document.getElementById("bg");
 
   /* ---------------- 漂浮光点 ---------------- */
 
-  if (canvas && !reduce) {
+  if (canvas && !reduce && !coarse) {
     const ctx = canvas.getContext("2d");
     let w = 0;
     let h = 0;
@@ -89,7 +90,7 @@
 
   const fine = window.matchMedia("(pointer: fine)").matches;
 
-  if (bgEl && fine && !reduce) {
+  if (bgEl && fine && !reduce && !coarse) {
     let targetX = 0;
     let targetY = 0;
     let curX = 0;

@@ -1,7 +1,6 @@
 /* ============================================================
-   备忘录云同步 · 借后台的 GitHub 配置，把备忘录加密存到仓库
-   · 同一仓库、同一后台密码 → 手机和电脑读到同一份备忘录
-   · 仓库里只有密文：{ v, alg, iter, salt, iv, ct, updated }
+   备忘录云同步 · 复用后台 GitHub 配置，加密存备忘录到仓库
+   · 手机优化：低频轮询 / 后台暂停 / sha 跳过无变化 / 不打断输入
    ============================================================ */
 
 (function () {
@@ -9,44 +8,46 @@
 
   const $ = (id) => document.getElementById(id);
 
-  const CONF_KEY = "wb_memo_sync_conf_v1";   // 同步配置（含 token，仅存本机）
-  const ADMIN_CFG = "wb_admin_cfg_v1";       // 复用后台已填的仓库/分支/token
-  const DOC_PATH = "data/memo-share.json";   // 仓库中的密文文件
-  const PULL_MS = 15000;                     // 轮询间隔
-  const PUSH_DELAY = 1800;                   // 编辑后防抖写回
+  const CONF_KEY = "wb_memo_sync_conf_v1";
+  const ADMIN_CFG = "wb_admin_cfg_v1";
+  const DOC_PATH = "data/memo-share.json";
+  const PULL_MS = 30000;          // 30 秒轮询（原 15 秒，手机省电省流量）
+  const PUSH_DELAY = 2500;        // 编辑后防抖写回
+  const TIMEOUT_MS = 12000;       // 单请求超时
 
   const C = window.WB && WB.crypto;
 
-  let conf = null;        // { repo, branch, token, saltB64 }
-  let key = null;         // CryptoKey（派生后只在内存）
-  let active = false;     // 是否已开启并解锁
-  let busy = false;       // 正在读写
+  let conf = null;
+  let key = null;
+  let active = false;
+  let busy = false;
   let pushTimer = null;
   let pullTimer = null;
-  let lastRemote = null;  // 上一次拉到的 updated，避免重复渲染
+  let lastSha = null;             // 上次同步到的文件 sha
+  let pendingRemote = null;       // 输入中暂存的远端数据
+  let editing = false;            // 备忘录输入框是否聚焦
 
   function status(msg, kind) {
     const el = $("sync-status");
     if (!el) return;
     el.textContent = msg || "";
     el.className = "set__hint sync-status" + (kind ? " is-" + kind : "");
+    const hint = $("sync-entry-hint");
+    if (hint) {
+      hint.textContent = active
+        ? (msg || "已开启 · 跨设备同步中")
+        : "让手机和电脑共享备忘录";
+    }
   }
 
-  function readJSON(key, fallback) {
+  function readJSON(k, fallback) {
     try {
-      const raw = localStorage.getItem(key);
+      const raw = localStorage.getItem(k);
       return raw == null ? fallback : JSON.parse(raw);
-    } catch {
-      return fallback;
-    }
+    } catch { return fallback; }
   }
-
-  function writeJSON(key, value) {
-    try {
-      localStorage.setItem(key, JSON.stringify(value));
-    } catch {
-      /* ignore */
-    }
+  function writeJSON(k, v) {
+    try { localStorage.setItem(k, JSON.stringify(v)); } catch {}
   }
 
   function fillForm() {
@@ -59,40 +60,75 @@
   }
 
   function getForm() {
+    const v = (id) => ($(id) ? $(id).value.trim() : "");
     return {
-      repo: ($("sync-repo") ? $("sync-repo").value.trim() : ""),
-      branch: ($("sync-branch") ? $("sync-branch").value.trim() || "main" : "main"),
-      token: ($("sync-token") ? $("sync-token").value.trim() : ""),
+      repo: v("sync-repo"),
+      branch: v("sync-branch") || "main",
+      token: v("sync-token"),
       password: ($("sync-password") ? $("sync-password").value : ""),
     };
   }
 
   function currentMemos() {
+    try { return JSON.parse(localStorage.getItem("wb_memo_v1") || "[]"); }
+    catch { return []; }
+  }
+
+  /** 带超时的 fetch */
+  async function fetchTimeout(url, options) {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
     try {
-      return JSON.parse(localStorage.getItem("wb_memo_v1") || "[]");
-    } catch {
-      return [];
+      return await fetch(url, { ...options, signal: ctrl.signal, cache: "no-store" });
+    } finally {
+      clearTimeout(timer);
     }
   }
 
-  /** GitHub Contents API：拿 sha + 写回 */
-  async function ghPut(path, content) {
-    const [owner, repo] = conf.repo.split("/");
-    if (!owner || !repo) throw new Error("仓库格式应为 owner/repo");
-    const api = `https://api.github.com/repos/${owner}/${repo}/contents/${path}`;
-    const headers = {
+  function apiHeaders() {
+    return {
       Authorization: `Bearer ${conf.token}`,
       Accept: "application/vnd.github+json",
       "X-GitHub-Api-Version": "2022-11-28",
     };
+  }
 
-    let sha = null;
-    const head = await fetch(`${api}?ref=${encodeURIComponent(conf.branch)}`, { headers });
-    if (head.ok) {
-      sha = (await head.json()).sha;
-    } else if (head.status !== 404) {
-      const j = await head.json().catch(() => ({}));
-      throw new Error(j.message || "读取远端失败 " + head.status);
+  /** 读远端：返回 { doc, sha }；不存在返回 null */
+  async function ghGet() {
+    const [owner, repo] = conf.repo.split("/");
+    if (!owner || !repo) throw new Error("仓库格式应为 owner/repo");
+    const api = `https://api.github.com/repos/${owner}/${repo}/contents/${DOC_PATH}`;
+    const res = await fetchTimeout(`${api}?ref=${encodeURIComponent(conf.branch)}&t=${Date.now()}`, {
+      headers: apiHeaders(),
+    });
+    if (res.status === 404) return null;
+    if (!res.ok) {
+      const j = await res.json().catch(() => ({}));
+      throw new Error(j.message || "拉取失败 " + res.status);
+    }
+    const meta = await res.json();
+    let text = "";
+    try {
+      const bin = atob((meta.content || "").replace(/\s/g, ""));
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      text = new TextDecoder().decode(bytes);
+    } catch { throw new Error("云端文件解码失败"); }
+    try { return { doc: JSON.parse(text), sha: meta.sha }; }
+    catch { throw new Error("云端文件格式损坏"); }
+  }
+
+  /** 写远端 */
+  async function ghPut(content) {
+    const [owner, repo] = conf.repo.split("/");
+    const api = `https://api.github.com/repos/${owner}/${repo}/contents/${DOC_PATH}`;
+    const headers = apiHeaders();
+
+    let sha = lastSha;
+    if (!sha) {
+      const head = await fetchTimeout(`${api}?ref=${encodeURIComponent(conf.branch)}`, { headers });
+      if (head.ok) sha = (await head.json()).sha;
+      else if (head.status !== 404) throw new Error("读取远端失败 " + head.status);
     }
 
     const body = {
@@ -102,120 +138,103 @@
     };
     if (sha) body.sha = sha;
 
-    const res = await fetch(api, { method: "PUT", headers, body: JSON.stringify(body) });
+    const res = await fetchTimeout(api, {
+      method: "PUT", headers, body: JSON.stringify(body),
+    });
     if (!res.ok) {
       const j = await res.json().catch(() => ({}));
       throw new Error(j.message || "提交失败 " + res.status);
     }
-  }
-
-  /** 读取仓库里的密文（走 Contents API，与后台写入同源，避免 raw 域名被墙） */
-  async function ghGet() {
-    const [owner, repo] = conf.repo.split("/");
-    if (!owner || !repo) throw new Error("仓库格式应为 owner/repo");
-    const api = `https://api.github.com/repos/${owner}/${repo}/contents/${DOC_PATH}`;
-    const headers = {
-      Authorization: `Bearer ${conf.token}`,
-      Accept: "application/vnd.github+json",
-      "X-GitHub-Api-Version": "2022-11-28",
-    };
-    const res = await fetch(`${api}?ref=${encodeURIComponent(conf.branch)}&t=${Date.now()}`, {
-      headers,
-      cache: "no-store",
-    });
-    if (res.status === 404) return null;
-    if (!res.ok) {
-      const j = await res.json().catch(() => ({}));
-      throw new Error(j.message || "拉取失败 " + res.status);
-    }
-    const j = await res.json();
-    // API 返回 base64 内容，解码成 JSON
-    let text = "";
-    try {
-      const bin = atob((j.content || "").replace(/\s/g, ""));
-      const bytes = new Uint8Array(bin.length);
-      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-      text = new TextDecoder().decode(bytes);
-    } catch {
-      throw new Error("云端文件解码失败");
-    }
-    try {
-      return JSON.parse(text);
-    } catch {
-      throw new Error("云端文件格式损坏");
-    }
-  }
-
-  /** 把远端备忘录交给 home.js 渲染 */
-  function applyRemote(memos) {
-    window.dispatchEvent(new CustomEvent("memo-remote", { detail: { memos } }));
+    const out = await res.json().catch(() => ({}));
+    if (out.content && out.content.sha) lastSha = out.content.sha;
   }
 
   function hhmm() {
     return new Date().toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit", hour12: false });
   }
 
-  /** 加密并把当前备忘录写回仓库 */
+  function applyRemote(memos) {
+    window.dispatchEvent(new CustomEvent("memo-remote", { detail: { memos } }));
+  }
+
+  /** 真正写回：加密 + PUT */
   async function doPush() {
-    if (!active || !key) return;
+    if (!active || !key || busy) return;
     busy = true;
     try {
       const memos = currentMemos();
       const sealed = await C.sealVault(key, conf.saltB64, { memos });
-      const content = JSON.stringify(sealed, null, 2) + "\n";
-      await ghPut(DOC_PATH, content);
-      lastRemote = sealed.updated;
-      status("已上传 " + hhmm(), "ok");
+      await ghPut(JSON.stringify(sealed, null, 2) + "\n");
+      status("已同步 " + hhmm(), "ok");
     } catch (e) {
       status("上传失败：" + (e && e.message ? e.message : "未知错误"), "err");
-    } finally {
-      busy = false;
-    }
+    } finally { busy = false; }
   }
 
-  /** home.js 调：编辑后防抖写回 */
+  /** 编辑防抖写回；页面隐藏时立即写，避免丢改动 */
   function pushMemos() {
     if (!active) return;
     clearTimeout(pushTimer);
-    pushTimer = setTimeout(() => doPush(), PUSH_DELAY);
+    if (document.hidden) { doPush(); return; }
+    pushTimer = setTimeout(doPush, PUSH_DELAY);
   }
 
-  /** 从仓库拉密文，解密后覆盖本地备忘录 */
+  /** 拉取：sha 相同直接跳过；输入中不打断 */
   async function pull(manual) {
     if (!active || busy) return;
     busy = true;
     try {
-      const doc = await ghGet();
-      if (!doc) {
+      const got = await ghGet();
+      if (!got) {
         status("仓库还没有备忘录文件，编辑一条即可创建", "err");
         return;
       }
-      if (!doc.iv || !doc.ct) throw new Error("云端文件格式不对");
-      if (doc.updated && doc.updated === lastRemote) return;
+      if (got.sha && got.sha === lastSha && !manual) return; // 无变化，省掉解密和渲染
 
-      const plain = await C.open(key, doc.iv, doc.ct);
+      const plain = await C.open(key, got.doc.iv, got.doc.ct);
       const memos = Array.isArray(plain && plain.memos) ? plain.memos : [];
-      lastRemote = doc.updated || null;
-      applyRemote(memos);
+      lastSha = got.sha || null;
+
+      if (editing) {
+        pendingRemote = memos;   // 等输入结束再套用，避免打断手机打字
+      } else {
+        applyRemote(memos);
+      }
       status("已同步 · " + (manual ? "刚刚" : hhmm()), "ok");
     } catch (e) {
       status("拉取失败：" + (e && e.message ? e.message : "网络错误"), "err");
-    } finally {
-      busy = false;
-    }
+    } finally { busy = false; }
   }
 
   function startPull() {
     clearInterval(pullTimer);
-    pullTimer = setInterval(() => { if (active && !busy) pull(); }, PULL_MS);
+    pullTimer = setInterval(() => {
+      if (active && !busy && !document.hidden) pull();
+    }, PULL_MS);
   }
 
-  /** 用后台密码派生密钥；密码只用于这一步，不落盘 */
+  /** 监听备忘录输入状态，结束时套用暂存的远端数据 */
+  function watchEditing() {
+    const list = $("memo-list");
+    if (!list) return;
+    list.addEventListener("focusin", (e) => {
+      if (e.target.classList && e.target.classList.contains("memo__text")) editing = true;
+    });
+    list.addEventListener("focusout", () => {
+      editing = false;
+      if (pendingRemote) {
+        const m = pendingRemote;
+        pendingRemote = null;
+        applyRemote(m);
+      }
+    });
+  }
+
   async function unlock(password) {
-    const res = await fetch(`data/auth.json?t=${Date.now()}`, { cache: "no-store" });
+    const res = await fetchTimeout(`data/auth.json?t=${Date.now()}`, {});
     if (!res.ok) throw new Error("读不到后台 auth.json，请确认后台已初始化密码");
     const auth = await res.json();
-    key = await C.verifyPassword(password, auth);
+    key = await C.verifyPassword(password, auth); // PBKDF2 较重，仅在开启时做一次
     conf.saltB64 = auth.salt;
   }
 
@@ -231,12 +250,11 @@
       conf = { repo: form.repo, branch: form.branch, token: form.token, saltB64: null };
       await unlock(form.password);
       writeJSON(CONF_KEY, { repo: conf.repo, branch: conf.branch, token: conf.token });
-
       active = true;
       const pw = $("sync-password");
       if (pw) pw.value = "";
-
-      status("已开启，正在拉取云端备忘录…");
+      status("已开启，正在拉取…");
+      lastSha = null;
       await pull();
       startPull();
     } catch (e) {
@@ -251,22 +269,51 @@
     clearInterval(pullTimer);
     clearTimeout(pushTimer);
     localStorage.removeItem(CONF_KEY);
-    status("已关闭云同步（备忘录仍保留在本机）");
+    status("已关闭云同步（备忘录仍在本机）");
   }
 
-  /* ---------------- 启动 ---------------- */
+  /* ---------------- 面板切换 ---------------- */
+
+  const sheet = $("sheet");
+  const syncSheet = $("sync-sheet");
+  function openSync() {
+    if (sheet) sheet.hidden = true;
+    if (syncSheet) syncSheet.hidden = false;
+    document.body.style.overflow = "hidden";
+    fillForm();
+  }
+  function closeSync(toSettings) {
+    if (syncSheet) syncSheet.hidden = true;
+    if (toSettings && sheet) sheet.hidden = false;
+    if (!toSettings) document.body.style.overflow = "";
+  }
+
+  const entry = $("sync-entry");
+  if (entry) entry.addEventListener("click", openSync);
+  const back = $("sync-back");
+  if (back) back.addEventListener("click", () => closeSync(true));
+  document.querySelectorAll("[data-sync-close]").forEach((el) => {
+    el.addEventListener("click", () => closeSync(false));
+  });
 
   const enableBtn = $("sync-enable");
   if (enableBtn) enableBtn.addEventListener("click", enable);
-
   const nowBtn = $("sync-now");
   if (nowBtn) nowBtn.addEventListener("click", () => {
     if (!active) return status("请先开启同步", "err");
     pull(true);
   });
-
   const offBtn = $("sync-off");
   if (offBtn) offBtn.addEventListener("click", disable);
+
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && syncSheet && !syncSheet.hidden) closeSync(false);
+  });
+
+  /* ---------------- 启动 ---------------- */
+
+  document.addEventListener("DOMContentLoaded", watchEditing);
+  if (document.readyState !== "loading") watchEditing();
 
   window.WB = window.WB || {};
   WB.memoSync = { pushMemos, isActive: () => active };
@@ -274,6 +321,6 @@
   const saved = readJSON(CONF_KEY, null);
   fillForm();
   if (saved && saved.repo && saved.token) {
-    status("已保存同步配置，输入后台密码点「开启同步」即可继续");
+    status("已保存配置，输入后台密码点「开启同步」继续");
   }
 })();
