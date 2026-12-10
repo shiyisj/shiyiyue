@@ -1,0 +1,755 @@
+/* ============================================================
+   十一月 · 起始页主逻辑
+   时钟 / 天气 / 搜索 / 工具栏 / 备忘录 / 设置
+   ============================================================ */
+
+(function () {
+  "use strict";
+
+  const $ = (id) => document.getElementById(id);
+
+  const esc = (s) =>
+    String(s == null ? "" : s).replace(/[&<>"']/g, (c) => {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+
+  /* ---------------- 存储 ---------------- */
+
+  const KEY = {
+    links: "wb_links_v1",
+    engine: "wb_engine_v1",
+    memo: "wb_memo_v1",
+    geo: "wb_env_geo_v1",
+    weather: "wb_env_weather_v1",
+  };
+
+  function readJSON(key, fallback) {
+    try {
+      const raw = localStorage.getItem(key);
+      return raw == null ? fallback : JSON.parse(raw);
+    } catch {
+      return fallback;
+    }
+  }
+
+  function writeJSON(key, value) {
+    try {
+      localStorage.setItem(key, JSON.stringify(value));
+    } catch {
+      /* 忽略配额错误 */
+    }
+  }
+
+  const DEFAULT_LINKS = [
+    { name: "豆包", url: "https://www.doubao.com/chat/" },
+    { name: "DeepSeek", url: "https://chat.deepseek.com/" },
+    { name: "GitHub", url: "https://github.com/" },
+    { name: "哔哩哔哩", url: "https://www.bilibili.com/" },
+    { name: "知乎", url: "https://www.zhihu.com/" },
+  ];
+
+  const ENGINES = {
+    bing: { label: "Bing", url: "https://www.bing.com/search?q=" },
+    google: { label: "Google", url: "https://www.google.com/search?q=" },
+  };
+
+  let links = readJSON(KEY.links, null);
+  if (!Array.isArray(links) || !links.length) links = DEFAULT_LINKS.slice();
+
+  let engine = readJSON(KEY.engine, "bing");
+  if (!ENGINES[engine]) engine = "bing";
+
+  let memos = readJSON(KEY.memo, []);
+  if (!Array.isArray(memos)) memos = [];
+
+  /** 带时效的轻量缓存：接口挂掉时也能退回上一次成功的结果 */
+  function readCache(key, ttl) {
+    try {
+      const raw = localStorage.getItem(key);
+      if (!raw) return null;
+      const box = JSON.parse(raw);
+      if (!box || typeof box.at !== "number") return null;
+      if (Date.now() - box.at > ttl) return null;
+      return box.data;
+    } catch {
+      return null;
+    }
+  }
+
+  function writeCache(key, data) {
+    try {
+      localStorage.setItem(key, JSON.stringify({ at: Date.now(), data }));
+    } catch {
+      /* 忽略配额错误 */
+    }
+  }
+
+  const STALE = Number.MAX_SAFE_INTEGER;
+
+  /* ---------------- 时钟 + 天气 ---------------- */
+
+  const clockEl = $("clock");
+  const dateEl = $("date");
+  const weatherEl = $("weather");
+
+  let tz = null;
+  let timeFmt = null;
+  let dateFmt = null;
+  let weekFmt = null;
+
+  function buildFormatters() {
+    const base = tz ? { timeZone: tz } : {};
+    try {
+      timeFmt = new Intl.DateTimeFormat("en-GB", {
+        ...base,
+        hour12: false,
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit",
+      });
+      dateFmt = new Intl.DateTimeFormat("zh-CN", { ...base, month: "numeric", day: "numeric" });
+      weekFmt = new Intl.DateTimeFormat("zh-CN", { ...base, weekday: "short" });
+    } catch {
+      tz = null;
+      timeFmt = null;
+      dateFmt = null;
+      weekFmt = null;
+      buildFormatters();
+    }
+  }
+
+  function tick() {
+    const now = new Date();
+    if (!timeFmt) buildFormatters();
+    if (clockEl) clockEl.textContent = timeFmt.format(now);
+    if (dateEl) dateEl.textContent = `${dateFmt.format(now)} ${weekFmt.format(now)}`;
+  }
+
+  const WEATHER_TEXT = {
+    0: "晴", 1: "晴间多云", 2: "多云", 3: "阴",
+    45: "有雾", 48: "雾凇",
+    51: "小毛毛雨", 53: "毛毛雨", 55: "大毛毛雨", 56: "冻毛毛雨", 57: "强冻毛毛雨",
+    61: "小雨", 63: "中雨", 65: "大雨", 66: "冻雨", 67: "强冻雨",
+    71: "小雪", 73: "中雪", 75: "大雪", 77: "雪粒",
+    80: "阵雨", 81: "强阵雨", 82: "暴雨", 85: "阵雪", 86: "强阵雪",
+    95: "雷阵雨", 96: "雷阵雨伴冰雹", 99: "强雷雨伴冰雹",
+  };
+
+  async function fetchWithTimeout(url, ms) {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), ms || 6000);
+    try {
+      return await fetch(url, { signal: ctrl.signal, cache: "no-store" });
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  async function locate() {
+    // 主：ipwho.is
+    try {
+      const res = await fetchWithTimeout("https://ipwho.is/");
+      const j = await res.json();
+      if (j && j.success !== false && typeof j.latitude === "number") {
+        return {
+          city: j.city || j.region || "",
+          lat: j.latitude,
+          lon: j.longitude,
+          tz: j.timezone && j.timezone.id,
+        };
+      }
+    } catch {
+      /* 换下一个 */
+    }
+
+    // 备：ipapi.co
+    try {
+      const res = await fetchWithTimeout("https://ipapi.co/json/");
+      const j = await res.json();
+      if (j && typeof j.latitude === "number") {
+        return { city: j.city || j.region || "", lat: j.latitude, lon: j.longitude, tz: j.timezone };
+      }
+    } catch {
+      /* 换下一个 */
+    }
+
+    // 再备：ipinfo.io（loc 形如 "纬度,经度"）
+    try {
+      const res = await fetchWithTimeout("https://ipinfo.io/json");
+      const j = await res.json();
+      const loc = j && typeof j.loc === "string" ? j.loc.split(",").map(Number) : [];
+      if (loc.length === 2 && loc.every(Number.isFinite)) {
+        return { city: j.city || j.region || "", lat: loc[0], lon: loc[1], tz: j.timezone };
+      }
+    } catch {
+      /* 放弃定位 */
+    }
+
+    return null;
+  }
+
+  function showWeather(temp, code, city) {
+    if (!weatherEl) return;
+    const desc = WEATHER_TEXT[code] || "多云";
+    weatherEl.textContent = city ? `${city} · ${desc} ${temp}℃` : `${desc} ${temp}℃`;
+  }
+
+  async function loadWeather(lat, lon, city) {
+    if (!weatherEl) return;
+
+    const fresh = readCache(KEY.weather, 15 * 60 * 1000);
+    if (fresh && typeof fresh.temp === "number") {
+      showWeather(fresh.temp, fresh.code, fresh.city || city);
+      return;
+    }
+
+    try {
+      const url =
+        `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}` +
+        "&current=temperature_2m,weather_code&timezone=auto";
+      const res = await fetchWithTimeout(url, 7000);
+      const j = await res.json();
+      const cur = j && j.current;
+      if (!cur || typeof cur.temperature_2m !== "number") throw new Error("no data");
+
+      const temp = Math.round(cur.temperature_2m);
+      showWeather(temp, cur.weather_code, city);
+      writeCache(KEY.weather, { temp, code: cur.weather_code, city });
+    } catch {
+      const stale = readCache(KEY.weather, STALE);
+      if (stale && typeof stale.temp === "number") {
+        showWeather(stale.temp, stale.code, stale.city || city);
+      } else {
+        weatherEl.textContent = city ? `${city} · 天气获取失败` : "天气获取失败";
+      }
+    }
+  }
+
+  async function initEnv() {
+    // 先在缓存里找位置，时钟第一帧就能用正确时区
+    let geo = readCache(KEY.geo, 12 * 60 * 60 * 1000);
+    if (geo) {
+      tz = geo.tz || null;
+    }
+    buildFormatters();
+    tick();
+    setInterval(tick, 1000);
+
+    if (!geo) {
+      geo = await locate();
+      if (geo) {
+        writeCache(KEY.geo, geo);
+      } else {
+        geo = readCache(KEY.geo, STALE);
+      }
+    }
+
+    if (geo) {
+      tz = geo.tz || null;
+      buildFormatters();
+      tick();
+      await loadWeather(geo.lat, geo.lon, geo.city);
+    } else if (weatherEl) {
+      weatherEl.textContent = "定位失败 · 仅显示本地时间";
+    }
+  }
+
+  /* ---------------- 搜索 ---------------- */
+
+  const form = $("search-form");
+  const q = $("q");
+  const engineBtn = $("engine-btn");
+  const engineMenu = $("engine-menu");
+  const engineLabel = $("engine-label");
+
+  function setEngine(name, persist) {
+    if (!ENGINES[name]) return;
+    engine = name;
+    if (engineLabel) engineLabel.textContent = ENGINES[name].label;
+    if (engineMenu) {
+      engineMenu.querySelectorAll("button").forEach((b) => {
+        b.setAttribute("aria-selected", b.dataset.engine === name ? "true" : "false");
+      });
+    }
+    const seg = $("engine-seg");
+    if (seg) {
+      seg.querySelectorAll("button").forEach((b) => {
+        b.classList.toggle("is-active", b.dataset.engine === name);
+      });
+    }
+    if (persist) writeJSON(KEY.engine, name);
+  }
+
+  function looksLikeUrl(text) {
+    if (/\s/.test(text)) return false;
+    if (/^https?:\/\//i.test(text)) return true;
+    return /^[\w-]+(\.[\w-]+)+(\/[^\s]*)?$/.test(text);
+  }
+
+  function runSearch(text) {
+    const value = String(text || "").trim();
+    if (!value) return;
+
+    if (looksLikeUrl(value)) {
+      window.location.href = /^https?:\/\//i.test(value) ? value : "https://" + value;
+      return;
+    }
+
+    const conf = ENGINES[engine] || ENGINES.bing;
+    window.location.href = conf.url + encodeURIComponent(value);
+  }
+
+  if (form) {
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      runSearch(q.value);
+    });
+  }
+
+  if (engineBtn && engineMenu) {
+    engineBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const open = engineMenu.hidden;
+      engineMenu.hidden = !open;
+      engineBtn.setAttribute("aria-expanded", String(open));
+    });
+
+    engineMenu.addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-engine]");
+      if (!btn) return;
+      setEngine(btn.dataset.engine, true);
+      engineMenu.hidden = true;
+      engineBtn.setAttribute("aria-expanded", "false");
+      q.focus();
+    });
+
+    document.addEventListener("click", () => {
+      if (!engineMenu.hidden) {
+        engineMenu.hidden = true;
+        engineBtn.setAttribute("aria-expanded", "false");
+      }
+    });
+  }
+
+  /* ---------------- 工具栏 ---------------- */
+
+  const toolbar = $("toolbar");
+
+  function faviconOf(url) {
+    try {
+      const u = new URL(url);
+      if (!/^https?:$/.test(u.protocol)) return null;
+      return u.origin + "/favicon.ico";
+    } catch {
+      return null;
+    }
+  }
+
+  function renderToolbar() {
+    if (!toolbar) return;
+    toolbar.innerHTML = "";
+
+    links.forEach((link) => {
+      const a = document.createElement("a");
+      a.className = "tile";
+      a.href = link.url;
+      a.target = "_blank";
+      a.rel = "noopener";
+      a.title = link.name;
+
+      const icon = document.createElement("span");
+      icon.className = "tile__icon";
+      icon.textContent = (link.name || "?").trim().charAt(0);
+
+      const fav = faviconOf(link.url);
+      if (fav) {
+        const img = document.createElement("img");
+        img.alt = "";
+        img.addEventListener("load", () => img.classList.add("is-loaded"));
+        img.addEventListener("error", () => img.remove());
+        img.src = fav;
+        icon.appendChild(img);
+      }
+
+      const name = document.createElement("span");
+      name.className = "tile__name";
+      name.textContent = link.name;
+
+      a.append(icon, name);
+      toolbar.appendChild(a);
+    });
+
+    const add = document.createElement("button");
+    add.type = "button";
+    add.className = "tile tile--add";
+    add.title = "添加链接";
+    add.innerHTML =
+      '<span class="tile__icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></span>' +
+      '<span class="tile__name">添加</span>';
+    add.addEventListener("click", () => {
+      openSheet("set-links");
+      const input = $("link-name");
+      if (input) setTimeout(() => input.focus(), 260);
+    });
+    toolbar.appendChild(add);
+  }
+
+  /* ---------------- 备忘录 ---------------- */
+
+  const memoList = $("memo-list");
+  const memoHint = $("memo-hint");
+  let saveTimer = null;
+
+  function grow(ta) {
+    ta.style.height = "auto";
+    ta.style.height = Math.max(22, ta.scrollHeight) + "px";
+  }
+
+  function memoStamp() {
+    const d = new Date();
+    const p = (n) => String(n).padStart(2, "0");
+    return `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+  }
+
+  function queueSave() {
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => {
+      writeJSON(KEY.memo, memos);
+      if (memoHint) memoHint.textContent = "已保存 " + memoStamp();
+    }, 350);
+  }
+
+  function renderMemo() {
+    if (!memoList) return;
+    memoList.innerHTML = "";
+
+    if (!memos.length) {
+      const empty = document.createElement("div");
+      empty.className = "memo__empty";
+      empty.textContent = "还没有内容，点右上角 ＋ 记一条";
+      memoList.appendChild(empty);
+      if (memoHint) memoHint.textContent = "";
+      return;
+    }
+
+    memos.forEach((memo, index) => {
+      const item = document.createElement("div");
+      item.className = "memo__item" + (memo.done ? " is-done" : "");
+
+      const check = document.createElement("input");
+      check.type = "checkbox";
+      check.className = "memo__check";
+      check.checked = !!memo.done;
+      check.addEventListener("change", () => {
+        memo.done = check.checked;
+        item.classList.toggle("is-done", memo.done);
+        queueSave();
+      });
+
+      const text = document.createElement("textarea");
+      text.className = "memo__text";
+      text.rows = 1;
+      text.placeholder = "记点什么…";
+      text.value = memo.text || "";
+      text.addEventListener("input", () => {
+        memo.text = text.value;
+        grow(text);
+        queueSave();
+      });
+      text.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" && !e.shiftKey) {
+          e.preventDefault();
+          addMemo();
+        }
+      });
+
+      const del = document.createElement("button");
+      del.type = "button";
+      del.className = "memo__del";
+      del.title = "删除";
+      del.innerHTML =
+        '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>';
+      del.addEventListener("click", () => {
+        memos.splice(index, 1);
+        writeJSON(KEY.memo, memos);
+        renderMemo();
+      });
+
+      item.append(check, text, del);
+      memoList.appendChild(item);
+      requestAnimationFrame(() => grow(text));
+    });
+  }
+
+  function addMemo() {
+    memos.push({ id: "m" + Date.now().toString(36), text: "", done: false });
+    writeJSON(KEY.memo, memos);
+    renderMemo();
+    const items = memoList.querySelectorAll(".memo__text");
+    const last = items[items.length - 1];
+    if (last) {
+      last.focus();
+      memoList.scrollTop = memoList.scrollHeight;
+    }
+  }
+
+  const memoAdd = $("memo-add");
+  if (memoAdd) memoAdd.addEventListener("click", addMemo);
+
+  // 另一个标签页改了数据时，当前页实时跟上
+  window.addEventListener("storage", (e) => {
+    try {
+      if (e.key === KEY.memo) {
+        const incoming = e.newValue ? JSON.parse(e.newValue) : [];
+        if (Array.isArray(incoming)) {
+          memos = incoming;
+          renderMemo();
+          if (memoHint) memoHint.textContent = "已同步 " + memoStamp();
+        }
+      } else if (e.key === KEY.links && e.newValue) {
+        const incoming = JSON.parse(e.newValue);
+        if (Array.isArray(incoming)) {
+          links = incoming;
+          renderToolbar();
+          renderLinkList();
+        }
+      } else if (e.key === KEY.engine && e.newValue) {
+        setEngine(JSON.parse(e.newValue), false);
+      }
+    } catch {
+      /* 忽略坏数据 */
+    }
+  });
+
+  /* ---------------- 设置面板 ---------------- */
+
+  const sheet = $("sheet");
+
+  function openSheet(sectionId) {
+    if (!sheet) return;
+    sheet.hidden = false;
+    document.body.style.overflow = "hidden";
+    if (sectionId) {
+      const sec = $(sectionId);
+      if (sec) setTimeout(() => sec.scrollIntoView({ block: "start", behavior: "smooth" }), 60);
+    }
+  }
+
+  function closeSheet() {
+    if (!sheet) return;
+    sheet.hidden = true;
+    document.body.style.overflow = "";
+  }
+
+  document.querySelectorAll("[data-close]").forEach((el) => {
+    el.addEventListener("click", closeSheet);
+  });
+
+  const settingsBtn = $("settings-btn");
+  if (settingsBtn) settingsBtn.addEventListener("click", () => openSheet());
+
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") {
+      closeSheet();
+      if (engineMenu) engineMenu.hidden = true;
+    }
+    if (e.key === "/" && document.activeElement !== q && !/INPUT|TEXTAREA/.test(document.activeElement.tagName)) {
+      e.preventDefault();
+      q.focus();
+    }
+  });
+
+  /* ---------------- 设置：背景 ---------------- */
+
+  async function renderBgGrid() {
+    const grid = $("bg-grid");
+    if (!grid || !WB.bg) return;
+    grid.innerHTML = "";
+
+    const all = WB.bg.list();
+    const current = WB.bg.current();
+
+    for (const item of all) {
+      const card = document.createElement("div");
+      card.className = "bg-card" + (current === item.id ? " is-active" : "");
+      card.tabIndex = 0;
+      card.setAttribute("role", "button");
+      card.setAttribute("aria-label", item.name);
+
+      const img = document.createElement("span");
+      img.className = "bg-card__img";
+      const pv = await WB.bg.previewOf(item);
+      if (pv.scene) img.dataset.scene = pv.scene;
+      else if (pv.image) img.style.backgroundImage = `url("${pv.image}")`;
+
+      const name = document.createElement("span");
+      name.className = "bg-card__name";
+      name.textContent = item.name;
+
+      card.append(img, name);
+
+      if (item.type !== "scene") {
+        const del = document.createElement("button");
+        del.type = "button";
+        del.className = "bg-card__del";
+        del.title = "删除";
+        del.innerHTML =
+          '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>';
+        del.addEventListener("click", async (e) => {
+          e.stopPropagation();
+          await WB.bg.remove(item.id);
+          renderBgGrid();
+        });
+        card.appendChild(del);
+      }
+
+      const activate = async () => {
+        await WB.bg.apply(item.id, true);
+        renderBgGrid();
+      };
+      card.addEventListener("click", activate);
+      card.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          activate();
+        }
+      });
+
+      grid.appendChild(card);
+    }
+  }
+
+  const bgAddUrl = $("bg-add-url");
+  if (bgAddUrl) {
+    bgAddUrl.addEventListener("click", async () => {
+      const input = $("bg-url");
+      try {
+        const desc = await WB.bg.addUrl(input.value);
+        input.value = "";
+        await WB.bg.apply(desc.id, true);
+        renderBgGrid();
+      } catch (err) {
+        alert(err.message);
+      }
+    });
+  }
+
+  const bgFile = $("bg-file");
+  if (bgFile) {
+    bgFile.addEventListener("change", async () => {
+      const file = bgFile.files && bgFile.files[0];
+      if (!file) return;
+      try {
+        const desc = await WB.bg.addFile(file);
+        await WB.bg.apply(desc.id, true);
+        renderBgGrid();
+      } catch (err) {
+        alert(err.message);
+      } finally {
+        bgFile.value = "";
+      }
+    });
+  }
+
+  /* ---------------- 设置：链接 ---------------- */
+
+  function renderLinkList() {
+    const box = $("link-list");
+    if (!box) return;
+    box.innerHTML = "";
+
+    if (!links.length) {
+      box.innerHTML = '<div class="set__hint" style="margin:0">还没有链接。</div>';
+      return;
+    }
+
+    links.forEach((link, index) => {
+      const row = document.createElement("div");
+      row.className = "link-row";
+      row.innerHTML =
+        `<span class="link-row__name">${esc(link.name)}</span>` +
+        `<span class="link-row__url">${esc(link.url)}</span>`;
+
+      const del = document.createElement("button");
+      del.type = "button";
+      del.className = "link-row__del";
+      del.title = "删除";
+      del.innerHTML =
+        '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>';
+      del.addEventListener("click", () => {
+        links.splice(index, 1);
+        writeJSON(KEY.links, links);
+        renderLinkList();
+        renderToolbar();
+      });
+
+      row.appendChild(del);
+      box.appendChild(row);
+    });
+  }
+
+  const linkAdd = $("link-add");
+  if (linkAdd) {
+    linkAdd.addEventListener("click", () => {
+      const nameInput = $("link-name");
+      const urlInput = $("link-url");
+      const name = nameInput.value.trim();
+      let url = urlInput.value.trim();
+
+      if (!name) return nameInput.focus();
+      if (!url) return urlInput.focus();
+      if (!/^https?:\/\//i.test(url)) url = "https://" + url;
+
+      links.push({ name, url });
+      writeJSON(KEY.links, links);
+      nameInput.value = "";
+      urlInput.value = "";
+      renderLinkList();
+      renderToolbar();
+      nameInput.focus();
+    });
+  }
+
+  /* ---------------- 设置：引擎 ---------------- */
+
+  const engineSeg = $("engine-seg");
+  if (engineSeg) {
+    engineSeg.addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-engine]");
+      if (!btn) return;
+      setEngine(btn.dataset.engine, true);
+    });
+  }
+
+  /* ---------------- 恢复默认 ---------------- */
+
+  const resetAll = $("reset-all");
+  if (resetAll) {
+    resetAll.addEventListener("click", () => {
+      if (!confirm("会清空链接、备忘录和背景设置，确定吗？")) return;
+      Object.values(KEY).forEach((k) => localStorage.removeItem(k));
+      localStorage.removeItem("wb_bg_custom_v1");
+      localStorage.removeItem("wb_bg_last_v1");
+      localStorage.removeItem("wb_bg_bag_v1");
+      location.reload();
+    });
+  }
+
+  /* ---------------- 启动 ---------------- */
+
+  const yearEl = $("year");
+  if (yearEl) yearEl.textContent = new Date().getFullYear();
+
+  if (WB.bg) WB.bg.random().then(renderBgGrid);
+  else renderBgGrid();
+
+  setEngine(engine, false);
+  renderToolbar();
+  renderLinkList();
+  renderMemo();
+  initEnv();
+
+  if (window.matchMedia("(pointer: fine)").matches && q) {
+    setTimeout(() => q.focus(), 320);
+  }
+})();
