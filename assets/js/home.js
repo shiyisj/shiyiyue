@@ -162,9 +162,9 @@
       /* 换下一个 */
     }
 
-    // 备：ipapi.co
+    // 备：api.ip.sb（英文地名，但稳定、跨域开放）
     try {
-      const res = await fetchWithTimeout("https://ipapi.co/json/");
+      const res = await fetchWithTimeout("https://api.ip.sb/geoip");
       const j = await res.json();
       if (j && typeof j.latitude === "number") {
         return { city: j.city || j.region || "", lat: j.latitude, lon: j.longitude, tz: j.timezone };
