@@ -1,0 +1,275 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>404 · 这座山上没有这一页</title>
+<meta name="description" content="页面不存在。" />
+<meta name="theme-color" content="#0b1519" />
+<meta name="robots" content="noindex" />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%232f5a5b'/%3E%3Cstop offset='1' stop-color='%2316323a'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='14' fill='url(%23g)'/%3E%3Ccircle cx='45' cy='19' r='5' fill='%23eaf3ea' opacity='.8'/%3E%3Cpath d='M6 47 22 27l11 13 7-8 18 15v4a3 3 0 0 1-3 3H9a3 3 0 0 1-3-3z' fill='%239dbfb3' opacity='.9'/%3E%3Cpath d='M6 52 24 36l12 11 8-6 14 11v3a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2z' fill='%234c736f'/%3E%3C/svg%3E" type="image/svg+xml" />
+<!--
+  这一页刻意做成完全自包含（CSS 与山景都内联）。
+  GitHub Pages 的 404.html 会在任意深度的路径下被返回，
+  例如 /shiyiyue/a/b/c，此时相对路径 assets/... 会全部失效。
+  内联之后，无论在哪个路径下打开都能正常显示。
+-->
+<style>
+  :root {
+    --ink: #f2f8f6;
+    --ink-soft: rgba(238, 246, 243, 0.66);
+    --ink-faint: rgba(238, 246, 243, 0.42);
+    --ease: cubic-bezier(0.22, 0.61, 0.36, 1);
+  }
+
+  *, *::before, *::after { box-sizing: border-box; }
+
+  html, body { height: 100%; }
+
+  body {
+    margin: 0;
+    min-height: 100%;
+    font-family: "Inter", "Segoe UI", -apple-system, BlinkMacSystemFont, "PingFang SC",
+      "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", sans-serif;
+    color: var(--ink);
+    background: #24474b;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+    overflow: hidden;
+  }
+
+  /* ---------- 背景 ---------- */
+
+  .nf__bg {
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+    overflow: hidden;
+  }
+
+  .nf__bg svg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    transform: scale(1.2);
+    transform-origin: 50% 74%;
+  }
+
+  .nf__veil {
+    position: fixed;
+    inset: 0;
+    z-index: 1;
+    pointer-events: none;
+    background:
+      linear-gradient(
+        180deg,
+        rgba(4, 10, 13, 0.5) 0%,
+        rgba(4, 10, 13, 0.2) 30%,
+        rgba(4, 10, 13, 0.06) 58%,
+        rgba(4, 10, 13, 0.34) 100%
+      ),
+      radial-gradient(120% 72% at 50% 40%, rgba(6, 22, 24, 0) 0%, rgba(4, 14, 16, 0.3) 100%);
+  }
+
+  /* ---------- 内容 ---------- */
+
+  .nf {
+    position: relative;
+    z-index: 2;
+    min-height: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 32px 24px;
+    text-align: center;
+    gap: 0;
+  }
+
+  .nf__code {
+    margin: 0;
+    font-size: clamp(84px, 16vw, 168px);
+    line-height: 0.9;
+    font-weight: 200;
+    letter-spacing: 0.06em;
+    color: rgba(242, 248, 246, 0.16);
+    user-select: none;
+  }
+
+  .nf__title {
+    margin: 18px 0 0;
+    font-size: clamp(19px, 3.2vw, 26px);
+    font-weight: 500;
+    letter-spacing: 0.04em;
+    text-shadow: 0 2px 20px rgba(3, 14, 16, 0.45);
+  }
+
+  .nf__desc {
+    margin: 12px 0 0;
+    max-width: 30em;
+    font-size: 13.5px;
+    line-height: 1.75;
+    color: var(--ink-soft);
+    text-shadow: 0 1px 12px rgba(3, 14, 16, 0.4);
+  }
+
+  .nf__back {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 30px;
+    padding: 11px 22px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    background: rgba(13, 29, 32, 0.44);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    color: var(--ink);
+    font-size: 13.5px;
+    text-decoration: none;
+    transition: background 0.25s var(--ease), border-color 0.25s var(--ease), transform 0.25s var(--ease);
+  }
+
+  .nf__back:hover {
+    background: rgba(255, 255, 255, 0.1);
+    border-color: rgba(255, 255, 255, 0.28);
+    transform: translateY(-2px);
+  }
+
+  .nf__back:focus-visible {
+    outline: 2px solid rgba(255, 255, 255, 0.7);
+    outline-offset: 3px;
+  }
+
+  .nf__back svg {
+    width: 15px;
+    height: 15px;
+    flex: none;
+  }
+
+  .nf__foot {
+    margin: 34px 0 0;
+    font-size: 11.5px;
+    letter-spacing: 0.08em;
+    color: var(--ink-faint);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .nf__back { transition: none; }
+    .nf__back:hover { transform: none; }
+  }
+</style>
+</head>
+<body>
+
+<div class="nf__bg" aria-hidden="true">
+  <svg viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice">
+    <defs>
+      <linearGradient id="sky" x1="0" y1="0" x2="0.22" y2="1">
+        <stop offset="0" stop-color="#2f5f68" />
+        <stop offset=".26" stop-color="#41797a" />
+        <stop offset=".48" stop-color="#74a08d" />
+        <stop offset=".6" stop-color="#a9c7b3" />
+        <stop offset=".72" stop-color="#7da598" />
+        <stop offset=".88" stop-color="#4e7771" />
+        <stop offset="1" stop-color="#26464a" />
+      </linearGradient>
+      <radialGradient id="sun" cx=".46" cy=".5" r=".46">
+        <stop offset="0" stop-color="#f2f7e8" stop-opacity=".45" />
+        <stop offset=".55" stop-color="#e2efe0" stop-opacity=".1" />
+        <stop offset="1" stop-color="#e2efe0" stop-opacity="0" />
+      </radialGradient>
+      <linearGradient id="g-far2" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#c2d5c3" />
+        <stop offset="1" stop-color="#93b0a4" />
+      </linearGradient>
+      <linearGradient id="g-far" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#9fbcaa" />
+        <stop offset="1" stop-color="#6f9389" />
+      </linearGradient>
+      <linearGradient id="g-mid" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#5d8a7a" />
+        <stop offset=".55" stop-color="#3a6156" />
+        <stop offset="1" stop-color="#26464a" />
+      </linearGradient>
+      <linearGradient id="g-hill" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#6b9781" />
+        <stop offset=".6" stop-color="#3a6252" />
+        <stop offset="1" stop-color="#1b383a" />
+      </linearGradient>
+      <linearGradient id="mist" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#eef5ec" stop-opacity="0" />
+        <stop offset=".5" stop-color="#eef5ec" stop-opacity=".42" />
+        <stop offset="1" stop-color="#eef5ec" stop-opacity="0" />
+      </linearGradient>
+      <linearGradient id="ground" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#1b3536" stop-opacity="0" />
+        <stop offset=".45" stop-color="#122b2c" stop-opacity=".8" />
+        <stop offset="1" stop-color="#0a1c1e" />
+      </linearGradient>
+      <filter id="blur-lg" x="-15%" y="-60%" width="130%" height="220%">
+        <feGaussianBlur stdDeviation="22" />
+      </filter>
+    </defs>
+
+    <rect width="1600" height="900" fill="url(#sky)" />
+    <rect width="1600" height="900" fill="url(#sun)" />
+
+    <path fill="url(#g-far2)" opacity=".5"
+          d="M-40 589 C-12 586 65 566 131 571 C196 575 279 617 353 619 C428 622 522 593 578 586 C634 578 652 576 689 573 C726 571 751 568 799 571 C848 575 917 585 980 592 C1044 599 1124 618 1179 616 C1234 614 1267 587 1311 580 C1355 573 1392 572 1443 572 C1495 572 1586 577 1618 581 C1651 586 1636 597 1640 600 L1640 920 L-40 920 Z" />
+
+    <path fill="url(#g-far)" opacity=".82"
+          d="M-40 608 C-21 610 34 614 72 620 C110 626 160 649 190 644 C220 638 220 593 254 587 C289 582 359 595 396 610 C433 625 446 669 477 678 C508 686 546 668 581 663 C616 657 657 648 687 645 C716 642 723 646 759 644 C796 643 858 634 904 634 C950 635 1003 644 1035 648 C1068 651 1069 661 1100 656 C1130 650 1187 612 1216 614 C1246 615 1250 659 1277 666 C1305 672 1340 654 1382 652 C1424 650 1484 655 1527 652 C1570 648 1621 635 1640 632 L1640 920 L-40 920 Z" />
+
+    <path fill="url(#g-mid)" opacity="1"
+          d="M-40 703 C-22 711 39 749 68 753 C97 758 108 737 136 731 C164 725 210 733 236 719 C261 704 268 643 289 645 C311 647 341 719 364 729 C388 738 407 698 429 700 C451 702 467 742 499 740 C530 738 577 704 618 689 C658 673 702 640 740 649 C779 658 821 731 849 744 C876 756 881 722 906 724 C930 725 969 756 994 753 C1019 750 1027 711 1056 705 C1085 699 1139 725 1170 716 C1200 707 1208 655 1239 651 C1270 648 1317 696 1357 697 C1397 698 1441 652 1480 658 C1518 665 1562 729 1588 736 C1615 743 1631 706 1640 700 L1640 920 L-40 920 Z" />
+
+    <rect y="470" width="1600" height="120" fill="url(#mist)" opacity=".22" filter="url(#blur-lg)" />
+    <g opacity=".12" fill="#f6f9ef" filter="url(#blur-lg)">
+      <ellipse cx="740" cy="512" rx="400" ry="18" />
+      <ellipse cx="1210" cy="486" rx="250" ry="12" />
+      <ellipse cx="340" cy="552" rx="290" ry="14" />
+    </g>
+
+    <ellipse cx="700" cy="806" rx="470" ry="120" fill="#d9e8cf" opacity=".12" filter="url(#blur-lg)" />
+
+    <path fill="url(#g-hill)" opacity=".9"
+          d="M-40 779 C-21 781 37 794 74 794 C111 794 145 780 181 777 C218 773 244 775 295 772 C346 768 434 757 487 755 C540 754 573 754 614 762 C654 769 690 799 728 802 C766 805 801 784 840 782 C880 779 922 792 964 788 C1005 784 1048 762 1090 759 C1132 756 1166 768 1215 771 C1265 775 1341 777 1385 779 C1429 782 1447 785 1481 785 C1515 785 1562 778 1589 777 C1616 775 1631 776 1640 776 L1640 920 L-40 920 Z" />
+
+    <rect y="800" width="1600" height="100" fill="url(#ground)" />
+  </svg>
+</div>
+
+<div class="nf__veil" aria-hidden="true"></div>
+
+<main class="nf">
+  <p class="nf__code" aria-hidden="true">404</p>
+  <h1 class="nf__title">这座山上没有这一页</h1>
+  <p class="nf__desc">地址可能拼错了，或者这页已经搬走了。</p>
+  <a class="nf__back" id="nf-back" href="/">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="m15 5-7 7 7 7" />
+    </svg>
+    <span>回到首页</span>
+  </a>
+  <p class="nf__foot">十一月小站</p>
+</main>
+
+<script>
+  /* 项目站点在 /<仓库名>/ 下，自定义域名在 / 下，这里按实际情况修正返回地址 */
+  (function () {
+    var a = document.getElementById("nf-back");
+    if (!a) return;
+    if (/\.github\.io$/i.test(location.hostname)) {
+      var seg = location.pathname.split("/").filter(Boolean)[0];
+      a.href = "/" + (seg ? seg + "/" : "");
+    } else {
+      a.href = "/";
+    }
+  })();
+</script>
+
+</body>
+</html>
