@@ -46,6 +46,12 @@
 - 在别处改了同步密码，本机密钥会失效，届时提示重新输入一次即可
 - 点「关闭」会一并清掉本机记住的密钥
 
+### 安全须知
+
+- **Token 和本机密钥都明文存在 `localStorage`**。这意味着同源下任何脚本（包括将来引入的第三方脚本）都能读到。目前页面零第三方脚本，风险可控；一旦要加统计、评论、搜索这类外部服务，先回头评估这一条。
+- Token 请用 **fine-grained PAT**，只授权这一个仓库的 **Contents: Read and write**，并设置过期时间、定期轮换。不要用 classic token，更不要给全仓库权限。
+- 云同步的密码只用于派生加密密钥，不上传。但弱密码仍可能被离线爆破（PBKDF2 迭代 31 万次已经提高了成本），别用 `123456` 这类。
+
 ## 本地预览
 
 ```bash
@@ -66,21 +72,34 @@ git commit -m "update"
 git push
 ```
 
-**Settings → Pages → Source** 选 **GitHub Actions**，地址为 `https://<用户名>.github.io/<仓库名>/`。
+**Settings → Pages → Source** 选 **GitHub Actions**。
 
-自定义域名：**Settings → Pages → Custom domain** 填 `wuhuobin.top`，域名商处加解析：
+当前实际地址：<https://shiyisj.github.io/shiyiyue/>
 
-- 根域名 → 4 条 `A`：`185.199.108.153`、`185.199.109.153`、`185.199.110.153`、`185.199.111.153`
-- `www` → `CNAME` 指向 `<用户名>.github.io`
-- 勾选 **Enforce HTTPS**
+### 自定义域名（可选）
+
+现在没有绑定自定义域名，站点就跑在 `shiyisj.github.io/shiyiyue/` 下。想绑自己的域名（比如 `wuhuobin.top`）再做这三步：
+
+1. 仓库根目录加一个 `CNAME` 文件，内容只有一行域名；
+2. 域名商处加解析：根域名 → 4 条 `A`（`185.199.108.153`、`185.199.109.153`、`185.199.110.153`、`185.199.111.153`），`www` → `CNAME` 指向 `shiyisj.github.io`；
+3. **Settings → Pages → Custom domain** 填域名，勾选 **Enforce HTTPS**。
+
+绑好之后 `404.html` 不用改：它自己判断了 `*.github.io` 和自定义域名两种情况的返回路径。
 
 > 每次更新代码后，记得把 `index.html` 里资源引用的 `?v=` 版本号改一下，避免浏览器继续用旧缓存。
+
+## 404 与抓取
+
+- `404.html` 是 GitHub Pages 的兜底页，**完全自包含**（CSS 和山景都内联）。因为 404 会在任意深度的路径下被返回，相对路径的资源那时全都失效，内联才能保证任何情况下都能正常显示。
+- `robots.txt` 里 `Disallow: /`，首页也有 `noindex`：这是私人起始页，没有需要被收录的内容。以后想当公开主页运营，把这两处去掉即可。
 
 ## 目录结构
 
 ```
 .
 ├── index.html                 起始页
+├── 404.html                   兜底页（自包含，不依赖外部资源）
+├── robots.txt                 禁止搜索引擎抓取
 ├── assets/
 │   ├── css/
 │   │   ├── style.css          基础变量 + 场景
