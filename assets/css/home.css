@@ -1127,6 +1127,13 @@ body[data-bg="mountain"] .veil {
   opacity: 0.85;
 }
 
+.sync-diag {
+  margin: 2px 0 0 !important;
+  font-size: 11px;
+  letter-spacing: 0.02em;
+  opacity: 0.62;
+}
+
 .sync-device__dot {
   width: 5px;
   height: 5px;
