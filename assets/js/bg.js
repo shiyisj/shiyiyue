@@ -258,8 +258,10 @@ WB.bg = (function () {
 
   async function resolveImage(desc) {
     if (desc.type === "url") return desc.value;
-    // 仓库图：同域相对路径，由 GitHub Pages 直接托管，两端都能取
-    if (desc.type === "repo") return encodeURI(desc.path);
+    // 仓库图：由 GitHub Pages 直接托管，两端都能取
+    // 必须转成绝对 URL —— 这个值会被塞进 CSS 变量再交给样式表里的 url()，
+    // 相对路径会被按 /assets/css/ 解析，结果 404 只剩底色（看起来就是"图变黑了"）
+    if (desc.type === "repo") return new URL(encodeURI(desc.path), location.href).href;
     if (desc.type === "file") {
       if (urlCache.has(desc.id)) return urlCache.get(desc.id);
       const blob = await db("readonly", (s) => s.get(desc.id));
