@@ -625,10 +625,15 @@
 
   /* ---------------- 设置：背景 ---------------- */
 
+  // 启动时会有多处并发调用 renderBgGrid，用序号保证只有最后一次生效，避免卡片重复
+  let bgGridSeq = 0;
+
   async function renderBgGrid() {
     const grid = $("bg-grid");
     if (!grid || !WB.bg) return;
-    grid.innerHTML = "";
+
+    const seq = ++bgGridSeq;
+    const frag = document.createDocumentFragment();
 
     const all = WB.bg.list();
     const current = WB.bg.current();
@@ -660,18 +665,59 @@
         card.appendChild(tag);
       }
 
-      if (item.type !== "scene" && item.type !== "repo") {
+      if (item.type !== "scene") {
         const del = document.createElement("button");
         del.type = "button";
         del.className = "bg-card__del";
-        del.title = "删除";
+        del.title = item.type === "repo" ? "从仓库删除" : "删除";
         del.innerHTML =
           '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>';
+
+        let armed = false;
+        let armTimer = 0;
+        const disarm = () => {
+          armed = false;
+          clearTimeout(armTimer);
+          del.classList.remove("is-armed");
+          del.innerHTML =
+            '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>';
+        };
+
         del.addEventListener("click", async (e) => {
           e.stopPropagation();
-          await WB.bg.remove(item.id);
+
+          // 仓库图是线上文件，删了就没了，先点一次确认
+          if (item.type === "repo" && !armed) {
+            armed = true;
+            del.classList.add("is-armed");
+            del.innerHTML = '<span class="bg-card__del-txt">确认</span>';
+            bgStatus(`再点一次即可从仓库删除「${item.name}」`, "warn");
+            armTimer = setTimeout(disarm, 4000);
+            return;
+          }
+
+          clearTimeout(armTimer);
+          del.disabled = true;
+
+          if (item.type === "repo") {
+            bgStatus(`正在从仓库删除「${item.name}」…`);
+            try {
+              await WB.bg.deleteRepoImage(item.path);
+              if (WB.bg.current() === item.id) await WB.bg.random();
+              bgStatus(`已从仓库删除「${item.name}」`, "ok");
+            } catch (err) {
+              bgStatus("删除失败：" + (err && err.message ? err.message : "未知错误"), "err");
+              del.disabled = false;
+              disarm();
+              return;
+            }
+          } else {
+            await WB.bg.remove(item.id);
+          }
+
           renderBgGrid();
         });
+
         card.appendChild(del);
       }
 
@@ -687,8 +733,20 @@
         }
       });
 
-      grid.appendChild(card);
+      if (seq !== bgGridSeq) return;   // 有更新的一次渲染接管了，本次作废
+      frag.appendChild(card);
     }
+
+    if (seq !== bgGridSeq) return;
+    grid.replaceChildren(frag);
+  }
+
+  function bgStatus(msg, kind) {
+    const el = $("bg-status");
+    if (!el) return;
+    el.textContent = msg || "";
+    el.className = "set__hint bg-status" + (kind ? " is-" + kind : "");
+    el.hidden = !msg;
   }
 
   const bgRefresh = $("bg-refresh");
@@ -699,8 +757,11 @@
       const old = bgRefresh.textContent;
       bgRefresh.textContent = "刷新中…";
       try {
-        await WB.bg.loadRepoImages(true);
+        const list = await WB.bg.loadRepoImages(true);
         await renderBgGrid();
+        bgStatus(`图库已刷新 · 仓库里 ${list.length} 张图`, "ok");
+      } catch (err) {
+        bgStatus("刷新失败：" + (err && err.message ? err.message : "网络错误"), "err");
       } finally {
         bgRefresh.disabled = false;
         bgRefresh.textContent = old;
@@ -728,20 +789,31 @@
     bgFile.addEventListener("change", async () => {
       const file = bgFile.files && bgFile.files[0];
       if (!file) return;
+      const mb = (file.size / 1024 / 1024).toFixed(1);
+      bgStatus(`正在压缩并上传（${mb} MB）…`);
+
       try {
         let desc = null;
+        let toRepo = true;
         try {
           // 优先写进仓库：两端共用同一份，不用再同步图片本体
           desc = await WB.bg.uploadRepoImage(file);
         } catch (err) {
           if (!/需要先在/.test(err.message)) throw err;
           // 没配仓库 → 退回本机存储（仅这台设备可见）
+          toRepo = false;
           desc = await WB.bg.addFile(file);
         }
         if (desc) await WB.bg.apply(desc.id, true);
-        renderBgGrid();
+        await renderBgGrid();
+        bgStatus(
+          toRepo
+            ? `已上传到仓库 · ${desc ? desc.name : ""} · 电脑和手机都能看到`
+            : "已存到本机 · 未配置云同步，仅这台设备可见",
+          "ok"
+        );
       } catch (err) {
-        alert(err.message);
+        bgStatus("上传失败：" + (err && err.message ? err.message : "未知错误"), "err");
       } finally {
         bgFile.value = "";
       }
