@@ -469,7 +469,11 @@
    * 返回远端文档（没有则 null）。
    */
   async function unlock(password) {
+    // 解锁必须拿到云端完整文档：清掉上次同步留下的 ETag，
+    // 否则条件请求可能返回 304，got.doc 为空并触发 salt 读取异常。
+    etag = null;
     const got = await ghGet();
+    if (got && got.notModified) throw new Error("云端读取异常，请重试");
     if (got) {
       const salt = got.doc.salt;
       const iter = got.doc.iter || C.ITER;
@@ -536,6 +540,10 @@
     key = null;
     lastSha = null;
     pendingSnap = null;
+    dirty = false;
+    etag = null;           // 停用后下次解锁必须重新拉完整文档
+    bgCache = null;
+    pushFailStreak = 0;
     clearInterval(pullTimer);
     clearTimeout(pushTimer);
     localStorage.removeItem(CONF_KEY);
@@ -620,7 +628,7 @@
   if (document.readyState !== "loading") watchEditing();
 
   window.WB = window.WB || {};
-  WB.memoSync = { pushAll, pushMemos: pushAll, isActive: () => active };
+  WB.memoSync = { pushAll, pushMemos: pushAll, isActive: () => active, disable };
 
   const saved = readJSON(CONF_KEY, null);
   fillForm();

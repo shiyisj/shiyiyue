@@ -71,7 +71,8 @@
   }
 
   let links = normalizeLinks(readJSON(KEY.links, null));
-  if (!links || !links.length) links = DEFAULT_LINKS.slice();
+  // 只有从未保存过（null）才用默认链接；空数组是用户主动清空，必须保留
+  if (!links) links = DEFAULT_LINKS.slice();
 
   let engine = readJSON(KEY.engine, "bing");
   if (!ENGINES[engine]) engine = "bing";
@@ -1004,11 +1005,17 @@
   const resetAll = $("reset-all");
   if (resetAll) {
     resetAll.addEventListener("click", () => {
-      if (!confirm("会清空链接、备忘录和背景设置，确定吗？")) return;
+      if (!confirm("会清空链接、备忘录、背景设置和云同步配置，确定吗？")) return;
+      // 先停掉轮询和自动写回，避免清理过程中又向云端提交
+      if (window.WB && WB.memoSync && WB.memoSync.disable) WB.memoSync.disable();
       Object.values(KEY).forEach((k) => localStorage.removeItem(k));
       localStorage.removeItem("wb_bg_custom_v1");
       localStorage.removeItem("wb_bg_last_v1");
       localStorage.removeItem("wb_bg_bag_v1");
+      localStorage.removeItem("wb_bg_repo_cache_v1");
+      localStorage.removeItem("wb_memo_sync_conf_v1");
+      localStorage.removeItem("wb_memo_sync_key_v1");
+      localStorage.removeItem("wb_admin_cfg_v1");
       location.reload();
     });
   }

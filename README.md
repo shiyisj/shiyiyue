@@ -13,7 +13,7 @@
 | 工具栏 | 分「学习」和「娱乐」两个板块，各占一行，各自增删；自动抓取站点真实图标，深色 logo（如 GitHub）自动反色 |
 | 背景轮换 | 内置「极光」场景；仓库 `assets/img/bg/` 里的图片会自动进图库，电脑手机共用，网页内可直接上传与删除；上传**原图直传不压缩**（单张上限 25MB） |
 | 搜索 | 居中偏上，默认 Bing，可切 Google；输入的内容像网址就直接跳转 |
-| 时间天气 | 按 IP 定位到城市，地名统一反查成简体中文，显示中文时间（24 小时制）与实时天气（Open-Meteo）；结果缓存 30 分钟，**点天气文字可强制重新定位** |
+| 时间天气 | 按 IP 定位到城市，地名统一反查成简体中文，显示中文时间（24 小时制）与实时天气（Open-Meteo）；定位缓存 30 分钟、天气缓存 15 分钟，**点天气文字可强制重新定位** |
 | 备忘录 | 边打边存，同一设备多标签页实时同步，带完成勾选，刷新不丢 |
 | 云同步 | 可选。备忘录 + 快捷链接 + 背景图库加密后存进 GitHub 仓库，手机和电脑共享 |
 | 动效 | 背景视差、入场动画、悬停浮起（触屏设备自动降载） |
@@ -29,7 +29,7 @@
 | 快捷链接 / 搜索引擎 / 备忘录 | `localStorage`（`wb_links_v1` / `wb_engine_v1` / `wb_memo_v1`） |
 | 自定义背景（链接、本地上传） | `localStorage` + `IndexedDB`（图片本体存 IDB，不占 localStorage） |
 | 背景轮换顺序 | `localStorage`（`wb_bg_bag_v1`） |
-| 定位与天气缓存 | `localStorage`（`wb_env_geo_v2` / `wb_env_weather_v1`） |
+| 定位与天气缓存 | `localStorage`（`wb_env_geo_v3` / `wb_env_weather_v1`） |
 | 云同步配置（仓库 / 分支 / Token） | `localStorage`（`wb_memo_sync_conf_v1`） |
 | 本机同步密钥（免密自动同步） | `localStorage`（`wb_memo_sync_key_v1`） |
 
