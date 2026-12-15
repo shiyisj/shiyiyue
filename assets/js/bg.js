@@ -48,12 +48,21 @@ WB.bg = (function () {
   async function db(mode, fn) {
     const conn = await openDB();
     return new Promise((resolve, reject) => {
-      const tx = conn.transaction(DB_STORE, mode);
-      const store = tx.objectStore(DB_STORE);
-      const req = fn(store);
-      req.onsuccess = () => resolve(req.result);
-      req.onerror = () => reject(req.error);
-      tx.oncomplete = () => conn.close();
+      let result;
+      let tx;
+      try {
+        tx = conn.transaction(DB_STORE, mode);
+        const req = fn(tx.objectStore(DB_STORE));
+        req.onsuccess = () => { result = req.result; };
+        req.onerror = () => reject(req.error);
+        // 写操作以事务真正提交为准，配额不足等提交阶段失败也能抛出来
+        tx.oncomplete = () => { conn.close(); resolve(result); };
+        tx.onerror = () => { conn.close(); reject(tx.error || req.error || new Error("本机存储失败")); };
+        tx.onabort = () => { conn.close(); reject(tx.error || new Error("本机存储空间不足")); };
+      } catch (e) {
+        try { conn.close(); } catch { /* ignore */ }
+        reject(e);
+      }
     });
   }
 
@@ -156,29 +165,34 @@ WB.bg = (function () {
     }
 
     try {
-      const res = await fetch(
-        repoApi(conf, `/contents/${REPO_DIR}?ref=${encodeURIComponent(conf.branch || "main")}&t=${Date.now()}`),
-        { headers: ghHeaders(conf), cache: "no-store" }
-      );
-      if (!res.ok) {
-        // 目录还不存在（404）就当作空图库
-        repoImages = res.status === 404 ? [] : repoImages;
-        return repoImages;
-      }
-      const arr = await res.json();
-      repoImages = (Array.isArray(arr) ? arr : [])
-        .filter((f) => f.type === "file" && /\.(jpe?g|png|webp|gif|avif)$/i.test(f.name))
-        .map((f) => ({
-          id: "repo:" + f.path,
-          name: repoDisplayName(f.name),
-          type: "repo",
-          path: f.path,
-          size: f.size || 0,
-        }));
-      writeRepoCache(repoImages);
+    const res = await fetch(
+      repoApi(conf, `/contents/${REPO_DIR}?ref=${encodeURIComponent(conf.branch || "main")}&t=${Date.now()}`),
+      { headers: ghHeaders(conf), cache: "no-store" }
+    );
+    if (res.status === 404) {
+      // 目录还不存在（404）就当作空图库
+      repoImages = [];
       return repoImages;
-    } catch {
-      return repoImages;
+    }
+    if (!res.ok) {
+      const j = await res.json().catch(() => ({}));
+      throw new Error(j.message || `读取仓库图库失败 ${res.status}`);
+    }
+    const arr = await res.json();
+    repoImages = (Array.isArray(arr) ? arr : [])
+      .filter((f) => f.type === "file" && /\.(jpe?g|png|webp|gif|avif)$/i.test(f.name))
+      .map((f) => ({
+        id: "repo:" + f.path,
+        name: repoDisplayName(f.name),
+        type: "repo",
+        path: f.path,
+        size: f.size || 0,
+      }));
+    writeRepoCache(repoImages);
+    return repoImages;
+    } catch (e) {
+      // 网络不通 / 超时等：明确抛给调用方，不再把旧列表当成功
+      throw e instanceof Error && e.message ? e : new Error("网络异常，读取仓库图库失败");
     }
   }
 
@@ -246,7 +260,7 @@ WB.bg = (function () {
       });
 
       if (res.ok) {
-        await loadRepoImages(true);
+        try { await loadRepoImages(true); } catch { /* 列表刷新失败不影响上传结果 */ }
         return find("repo:" + path);
       }
 
@@ -422,6 +436,9 @@ WB.bg = (function () {
     if (!/^https?:\/\//i.test(clean) && !/^data:image\//i.test(clean)) {
       throw new Error("链接需要以 http(s):// 开头");
     }
+    if (/^data:/i.test(clean) && clean.length > 500 * 1024) {
+      throw new Error("data 图片过大，请改用图片链接或直接上传");
+    }
     const desc = {
       id: uid(),
       name: name || "自定义",
@@ -596,6 +613,5 @@ WB.bg = (function () {
     hydrateRepoCache,
     uploadRepoImage,
     deleteRepoImage,
-    repoImageCount,
   };
 })();

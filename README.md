@@ -1,6 +1,6 @@
 # 十一月小站
 
-> 当前版本 **v1.1** · 2026-12-14
+> 当前版本 **v1.2** · 2026-12-15
 
 一个浏览器起始页。打开就是时间天气、搜索、常用站点，外加一块随时记两笔的备忘录。
 
@@ -82,7 +82,7 @@ python -m http.server 8787
 
 ## 部署到 GitHub Pages
 
-仓库已配好 `.github/workflows/deploy.yml`：
+站点由 GitHub Pages 直接从 `main` 分支根目录发布（仓库里没有额外的 Actions 工作流），改完推上去即可：
 
 ```bash
 git add .
@@ -90,7 +90,7 @@ git commit -m "update"
 git push
 ```
 
-**Settings → Pages → Source** 选 **GitHub Actions**。
+如果以后改用 GitHub Actions 发布，在仓库里加回 `.github/workflows/deploy.yml`，并在 **Settings → Pages → Source** 选 **GitHub Actions**。
 
 当前实际地址：<https://shiyisj.github.io/shiyiyue/>
 
@@ -117,20 +117,19 @@ git push
 .
 ├── index.html                 起始页
 ├── 404.html                   兜底页（自包含，不依赖外部资源）
+├── manifest.webmanifest       PWA 清单（添加到主屏幕）
 ├── robots.txt                 禁止搜索引擎抓取
 ├── assets/
 │   ├── css/
 │   │   ├── style.css          基础变量 + 场景
 │   │   └── home.css           起始页样式
 │   ├── js/
-│   │   ├── scene.js           SVG 山景 + 松林 + 视差
 │   │   ├── bg.js              背景轮换与存储
 │   │   ├── fx.js              背景视差
 │   │   ├── home.js            搜索 / 工具栏 / 备忘录 / 设置
 │   │   ├── memo-sync.js       备忘录云同步
 │   │   └── crypto.js          PBKDF2 + AES-GCM
 │   └── img/
-├── .github/workflows/deploy.yml
 └── README.md
 ```
 

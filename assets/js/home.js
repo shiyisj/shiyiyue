@@ -8,6 +8,55 @@
 
   const $ = (id) => document.getElementById(id);
 
+  /* ---------------- 弹层焦点管理（设置 / 云同步共用） ---------------- */
+
+  const homeEl = document.querySelector(".home");
+  let lastFocus = null;
+
+  function visiblePanel() {
+    return document.querySelector(".sheet:not([hidden]) .sheet__panel");
+  }
+
+  /** 有弹层时禁用背景内容并把焦点收进弹层；全部关闭后还原焦点 */
+  function syncModalState() {
+    const panel = visiblePanel();
+    if (homeEl) homeEl.inert = !!panel;
+    if (panel) {
+      if (!lastFocus) lastFocus = document.activeElement;
+      if (!panel.contains(document.activeElement)) {
+        try { panel.focus({ preventScroll: true }); } catch { panel.focus(); }
+      }
+    } else if (lastFocus) {
+      const el = lastFocus;
+      lastFocus = null;
+      try { el.focus({ preventScroll: true }); } catch { /* 元素已不存在 */ }
+    }
+  }
+
+  // Tab 在弹层内循环
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Tab") return;
+    const panel = visiblePanel();
+    if (!panel) return;
+    const list = Array.from(
+      panel.querySelectorAll('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])')
+    ).filter((el) => !el.disabled && el.tabIndex !== -1 && el.offsetParent !== null);
+    if (!list.length) return;
+    const first = list[0];
+    const last = list[list.length - 1];
+    const active = document.activeElement;
+    if (e.shiftKey && (active === first || active === panel || !panel.contains(active))) {
+      e.preventDefault();
+      last.focus();
+    } else if (!e.shiftKey && (active === last || !panel.contains(active))) {
+      e.preventDefault();
+      first.focus();
+    }
+  });
+
+  window.WB = window.WB || {};
+  WB.a11y = { syncModalState, visiblePanel };
+
   const esc = (s) =>
     String(s == null ? "" : s).replace(/[&<>"']/g, (c) => {
       return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
@@ -169,7 +218,7 @@
       const res = await fetchWithTimeout(
         "https://api.bigdatacloud.net/data/reverse-geocode-client" +
           `?latitude=${lat}&longitude=${lon}&localityLanguage=zh-Hans`,
-        5000
+        3500
       );
       const j = await res.json();
       const name = (j && (j.city || j.locality || j.principalSubdivision)) || "";
@@ -184,50 +233,44 @@
   }
 
   async function locate() {
+    const pick = (j) => {
+      if (!j || typeof j.latitude !== "number") throw new Error("bad geo");
+      const tz = j.timezone && typeof j.timezone === "object" ? j.timezone.id : j.timezone;
+      return { city: j.city || j.region || "", lat: j.latitude, lon: j.longitude, tz: tz || null };
+    };
+
+    // 三个来源并行探测，谁先成功用谁（以前串行，最坏要等十几秒）
+    const probes = [
+      fetchWithTimeout("https://ipwho.is/?lang=zh-CN", 4000)
+        .then((r) => r.json())
+        .then((j) => {
+          if (!j || j.success === false) throw new Error("bad geo");
+          return pick(j);
+        }),
+      fetchWithTimeout("https://api.ip.sb/geoip", 4000)
+        .then((r) => r.json())
+        .then(pick),
+      fetchWithTimeout("https://ipinfo.io/json", 4000)
+        .then((r) => r.json())
+        .then((j) => {
+          const loc = j && typeof j.loc === "string" ? j.loc.split(",").map(Number) : [];
+          if (loc.length !== 2 || !loc.every(Number.isFinite)) throw new Error("bad geo");
+          return { city: j.city || j.region || "", lat: loc[0], lon: loc[1], tz: j.timezone || null };
+        }),
+    ];
+
     let hit = null;
-
-    // 主：ipwho.is（zh-CN 参数让城市/地区返回中文）
     try {
-      const res = await fetchWithTimeout("https://ipwho.is/?lang=zh-CN");
-      const j = await res.json();
-      if (j && j.success !== false && typeof j.latitude === "number") {
-        hit = { city: j.city || j.region || "", lat: j.latitude, lon: j.longitude, tz: j.timezone && j.timezone.id };
-      }
+      hit = await Promise.any(probes);
     } catch {
-      /* 换下一个 */
+      return null;
     }
-
-    // 备：api.ip.sb（英文地名，但稳定、跨域开放）
-    if (!hit) {
-      try {
-        const res = await fetchWithTimeout("https://api.ip.sb/geoip");
-        const j = await res.json();
-        if (j && typeof j.latitude === "number") {
-          hit = { city: j.city || j.region || "", lat: j.latitude, lon: j.longitude, tz: j.timezone };
-        }
-      } catch {
-        /* 换下一个 */
-      }
-    }
-
-    // 再备：ipinfo.io（loc 形如 "纬度,经度"）
-    if (!hit) {
-      try {
-        const res = await fetchWithTimeout("https://ipinfo.io/json");
-        const j = await res.json();
-        const loc = j && typeof j.loc === "string" ? j.loc.split(",").map(Number) : [];
-        if (loc.length === 2 && loc.every(Number.isFinite)) {
-          hit = { city: j.city || j.region || "", lat: loc[0], lon: loc[1], tz: j.timezone };
-        }
-      } catch {
-        /* 放弃定位 */
-      }
-    }
-
     if (!hit) return null;
 
-    // 统一用中文反查覆盖：各源语言不一致（有的英文、有的繁体），反查失败才退回原值
-    hit.city = await zhPlace(hit.lat, hit.lon, hit.city);
+    // 已经是中文地名就不再反查；否则统一转成简体中文
+    if (!/[\u4e00-\u9fa5]/.test(hit.city || "")) {
+      hit.city = await zhPlace(hit.lat, hit.lon, hit.city);
+    }
     return hit;
   }
 
@@ -344,19 +387,18 @@
         b.setAttribute("aria-selected", b.dataset.engine === name ? "true" : "false");
       });
     }
-    const seg = $("engine-seg");
-    if (seg) {
-      seg.querySelectorAll("button").forEach((b) => {
-        b.classList.toggle("is-active", b.dataset.engine === name);
-      });
-    }
     if (persist) writeJSON(KEY.engine, name);
   }
 
+  /** 至少带一个 2 位以上的字母后缀才算网址，避免把 3.14 这类数字误当链接 */
   function looksLikeUrl(text) {
     if (/\s/.test(text)) return false;
     if (/^https?:\/\//i.test(text)) return true;
-    return /^[\w-]+(\.[\w-]+)+(\/[^\s]*)?$/.test(text);
+    if (/^localhost(:\d+)?(\/.*)?$/i.test(text)) return true;
+    if (/^(\d{1,3}\.){3}\d{1,3}(:\d+)?(\/[^\s]*)?$/.test(text)) {
+      return text.split(/[/:]/)[0].split(".").every((n) => Number(n) <= 255);
+    }
+    return /^[\w-]+(\.[\w-]+)*\.[a-zA-Z]{2,}(:\d+)?(\/[^\s]*)?$/.test(text);
   }
 
   function runSearch(text) {
@@ -379,28 +421,57 @@
     });
   }
 
+  function setEngineMenu(open) {
+    if (!engineBtn || !engineMenu) return;
+    engineMenu.hidden = !open;
+    engineBtn.setAttribute("aria-expanded", String(open));
+    if (open) {
+      const sel = engineMenu.querySelector('[aria-selected="true"]') || engineMenu.querySelector("[data-engine]");
+      if (sel) sel.focus();
+    }
+  }
+
   if (engineBtn && engineMenu) {
     engineBtn.addEventListener("click", (e) => {
       e.stopPropagation();
-      const open = engineMenu.hidden;
-      engineMenu.hidden = !open;
-      engineBtn.setAttribute("aria-expanded", String(open));
+      setEngineMenu(engineMenu.hidden);
     });
 
     engineMenu.addEventListener("click", (e) => {
       const btn = e.target.closest("[data-engine]");
       if (!btn) return;
       setEngine(btn.dataset.engine, true);
-      engineMenu.hidden = true;
-      engineBtn.setAttribute("aria-expanded", "false");
+      setEngineMenu(false);
       q.focus();
     });
 
-    document.addEventListener("click", () => {
-      if (!engineMenu.hidden) {
-        engineMenu.hidden = true;
-        engineBtn.setAttribute("aria-expanded", "false");
+    engineMenu.addEventListener("keydown", (e) => {
+      const items = Array.from(engineMenu.querySelectorAll("[data-engine]"));
+      const i = items.indexOf(document.activeElement);
+      if (e.key === "ArrowDown") {
+        e.preventDefault();
+        items[(i + 1) % items.length].focus();
+      } else if (e.key === "ArrowUp") {
+        e.preventDefault();
+        items[(i - 1 + items.length) % items.length].focus();
+      } else if (e.key === "Home") {
+        e.preventDefault();
+        items[0].focus();
+      } else if (e.key === "End") {
+        e.preventDefault();
+        items[items.length - 1].focus();
+      } else if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        setEngineMenu(false);
+        engineBtn.focus();
+      } else if (e.key === "Tab") {
+        setEngineMenu(false);
       }
+    });
+
+    document.addEventListener("click", () => {
+      if (!engineMenu.hidden) setEngineMenu(false);
     });
   }
 
@@ -554,7 +625,7 @@
     saveTimer = setTimeout(() => {
       writeJSON(KEY.memo, memos);
       if (memoHint) memoHint.textContent = "已保存 " + memoStamp();
-      if (WB.memoSync && WB.memoSync.isActive()) WB.memoSync.pushMemos(memos);
+      if (WB.memoSync && WB.memoSync.isActive()) WB.memoSync.pushAll();
     }, 350);
   }
 
@@ -601,6 +672,18 @@
           addMemo();
         }
       });
+      // 新建后没写内容就离开：自动清掉，不留下空条目
+      text.addEventListener("blur", () => {
+        if (String(memo.text || "").trim()) return;
+        const at = memos.indexOf(memo);
+        if (at < 0) return;
+        memos.splice(at, 1);
+        writeJSON(KEY.memo, memos);
+        if (memoHint) memoHint.textContent = "已保存 " + memoStamp();
+        if (WB.memoSync && WB.memoSync.isActive()) WB.memoSync.pushAll();
+        if (!memos.length) renderMemo();
+        else item.remove();
+      });
 
       const del = document.createElement("button");
       del.type = "button";
@@ -612,7 +695,7 @@
         memos.splice(index, 1);
         writeJSON(KEY.memo, memos);
         renderMemo();
-        if (WB.memoSync && WB.memoSync.isActive()) WB.memoSync.pushMemos(memos);
+        if (WB.memoSync && WB.memoSync.isActive()) WB.memoSync.pushAll();
       });
 
       item.append(check, text, del);
@@ -622,12 +705,18 @@
   }
 
   function addMemo() {
-    memos.push({ id: "m" + Date.now().toString(36), text: "", done: false });
-    writeJSON(KEY.memo, memos);
-    renderMemo();
-    if (WB.memoSync && WB.memoSync.isActive()) WB.memoSync.pushMemos(memos);
+    // 已经有一条空备忘录就直接聚焦它，不重复新增
+    const empty = memos.find((m) => m && !m.done && !String(m.text || "").trim());
+    if (!empty) {
+      memos.push({ id: "m" + Date.now().toString(36), text: "", done: false });
+      writeJSON(KEY.memo, memos);
+      renderMemo();
+      if (WB.memoSync && WB.memoSync.isActive()) WB.memoSync.pushAll();
+    }
+    const target = empty || memos[memos.length - 1];
+    const idx = memos.indexOf(target);
     const items = memoList.querySelectorAll(".memo__text");
-    const last = items[items.length - 1];
+    const last = items[idx] || items[items.length - 1];
     if (last) {
       last.focus();
       memoList.scrollTop = memoList.scrollHeight;
@@ -682,6 +771,7 @@
     if (syncSheet) syncSheet.hidden = true;
     sheet.hidden = false;
     document.body.style.overflow = "hidden";
+    syncModalState();
     if (sectionId) {
       const sec = $(sectionId);
       if (sec) setTimeout(() => sec.scrollIntoView({ block: "start", behavior: "smooth" }), 60);
@@ -692,6 +782,7 @@
     if (!sheet) return;
     sheet.hidden = true;
     document.body.style.overflow = "";
+    syncModalState();
   }
 
   document.querySelectorAll("[data-close]").forEach((el) => {
@@ -703,10 +794,19 @@
 
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") {
-      closeSheet();
-      if (engineMenu) engineMenu.hidden = true;
+      if (engineMenu && !engineMenu.hidden) {
+        setEngineMenu(false);
+        if (engineBtn) engineBtn.focus();
+      }
+      if (sheet && !sheet.hidden) closeSheet();
     }
-    if (e.key === "/" && document.activeElement !== q && !/INPUT|TEXTAREA/.test(document.activeElement.tagName)) {
+    if (
+      e.key === "/" &&
+      !visiblePanel() &&
+      document.activeElement !== q &&
+      !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName) &&
+      !document.activeElement.isContentEditable
+    ) {
       e.preventDefault();
       q.focus();
     }
@@ -730,9 +830,13 @@
     for (const item of all) {
       const card = document.createElement("div");
       card.className = "bg-card" + (current === item.id ? " is-active" : "");
-      card.tabIndex = 0;
-      card.setAttribute("role", "button");
-      card.setAttribute("aria-label", item.name);
+
+      // 选背景与删除是两个并列的按钮（不再把 button 嵌在 role="button" 里，键盘才删得掉）
+      const pick = document.createElement("button");
+      pick.type = "button";
+      pick.className = "bg-card__pick";
+      pick.setAttribute("aria-label", `使用背景「${item.name}」`);
+      if (current === item.id) pick.setAttribute("aria-current", "true");
 
       const img = document.createElement("span");
       img.className = "bg-card__img";
@@ -744,23 +848,32 @@
       name.className = "bg-card__name";
       name.textContent = item.name;
 
-      card.append(img, name);
+      pick.append(img, name);
 
       if (item.type === "repo") {
         const tag = document.createElement("span");
         tag.className = "bg-card__tag";
         tag.textContent = "仓库";
         tag.title = "来自仓库 assets/img/bg/，两端共用";
-        card.appendChild(tag);
+        pick.appendChild(tag);
       }
+
+      pick.addEventListener("click", async () => {
+        await WB.bg.apply(item.id, true);
+        renderBgGrid();
+      });
+
+      card.appendChild(pick);
 
       if (item.type !== "scene") {
         const del = document.createElement("button");
         del.type = "button";
         del.className = "bg-card__del";
         del.title = item.type === "repo" ? "从仓库删除" : "删除";
-        del.innerHTML =
-          '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>';
+        del.setAttribute("aria-label", `删除背景「${item.name}」`);
+        const delIcon =
+          '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>';
+        del.innerHTML = delIcon;
 
         let armed = false;
         let armTimer = 0;
@@ -768,8 +881,8 @@
           armed = false;
           clearTimeout(armTimer);
           del.classList.remove("is-armed");
-          del.innerHTML =
-            '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>';
+          del.innerHTML = delIcon;
+          del.setAttribute("aria-label", `删除背景「${item.name}」`);
         };
 
         del.addEventListener("click", async (e) => {
@@ -780,6 +893,7 @@
             armed = true;
             del.classList.add("is-armed");
             del.innerHTML = '<span class="bg-card__del-txt">确认</span>';
+            del.setAttribute("aria-label", `再点一次确认删除「${item.name}」`);
             bgStatus(`再点一次即可从仓库删除「${item.name}」`, "warn");
             armTimer = setTimeout(disarm, 4000);
             return;
@@ -809,18 +923,6 @@
 
         card.appendChild(del);
       }
-
-      const activate = async () => {
-        await WB.bg.apply(item.id, true);
-        renderBgGrid();
-      };
-      card.addEventListener("click", activate);
-      card.addEventListener("keydown", (e) => {
-        if (e.key === "Enter" || e.key === " ") {
-          e.preventDefault();
-          activate();
-        }
-      });
 
       if (seq !== bgGridSeq) return;   // 有更新的一次渲染接管了，本次作废
       frag.appendChild(card);
@@ -868,9 +970,19 @@
         await WB.bg.apply(desc.id, true);
         renderBgGrid();
       } catch (err) {
-        alert(err.message);
+        bgStatus("添加失败：" + (err && err.message ? err.message : "未知错误"), "err");
       }
     });
+
+    const bgUrlInput = $("bg-url");
+    if (bgUrlInput) {
+      bgUrlInput.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          bgAddUrl.click();
+        }
+      });
+    }
   }
 
   const bgFile = $("bg-file");
@@ -948,8 +1060,9 @@
         del.type = "button";
         del.className = "link-row__del";
         del.title = "删除";
+        del.setAttribute("aria-label", `删除链接「${link.name}」`);
         del.innerHTML =
-          '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>';
+          '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>';
         del.addEventListener("click", () => {
           links = links.filter((x) => x !== link);   // 按引用删，避免下标错位
           writeJSON(KEY.links, links);
@@ -965,10 +1078,22 @@
   }
 
   document.querySelectorAll("[data-add-group]").forEach((btn) => {
+    const gid = btn.dataset.addGroup;
+    const nameInput = $("link-name-" + gid);
+    const urlInput = $("link-url-" + gid);
+
+    // 在输入框里按 Enter 直接添加
+    [nameInput, urlInput].forEach((el) => {
+      if (!el) return;
+      el.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          btn.click();
+        }
+      });
+    });
+
     btn.addEventListener("click", () => {
-      const gid = btn.dataset.addGroup;
-      const nameInput = $("link-name-" + gid);
-      const urlInput = $("link-url-" + gid);
       if (!nameInput || !urlInput) return;
 
       const name = nameInput.value.trim();
@@ -989,23 +1114,24 @@
     });
   });
 
-  /* ---------------- 设置：引擎 ---------------- */
+  /* ---------------- 恢复默认 ---------------- */
 
-  const engineSeg = $("engine-seg");
-  if (engineSeg) {
-    engineSeg.addEventListener("click", (e) => {
-      const btn = e.target.closest("[data-engine]");
-      if (!btn) return;
-      setEngine(btn.dataset.engine, true);
+  /** 清掉 IndexedDB 里本地上传的图片（背景图库） */
+  function wipeLocalImages() {
+    return new Promise((resolve) => {
+      try {
+        const req = indexedDB.deleteDatabase("wb_home");
+        req.onsuccess = req.onerror = req.onblocked = () => resolve();
+      } catch {
+        resolve();
+      }
     });
   }
 
-  /* ---------------- 恢复默认 ---------------- */
-
   const resetAll = $("reset-all");
   if (resetAll) {
-    resetAll.addEventListener("click", () => {
-      if (!confirm("会清空链接、备忘录、背景设置和云同步配置，确定吗？")) return;
+    resetAll.addEventListener("click", async () => {
+      if (!confirm("会清空链接、备忘录、背景设置、本机图片和云同步配置，确定吗？")) return;
       // 先停掉轮询和自动写回，避免清理过程中又向云端提交
       if (window.WB && WB.memoSync && WB.memoSync.disable) WB.memoSync.disable();
       Object.values(KEY).forEach((k) => localStorage.removeItem(k));
@@ -1016,6 +1142,7 @@
       localStorage.removeItem("wb_memo_sync_conf_v1");
       localStorage.removeItem("wb_memo_sync_key_v1");
       localStorage.removeItem("wb_admin_cfg_v1");
+      await wipeLocalImages();
       location.reload();
     });
   }
@@ -1036,7 +1163,7 @@
   if (WB.bg) {
     WB.bg.hydrateRepoCache();                                  // 先用缓存，首屏不等网络
     WB.bg.random().then(renderBgGrid);
-    WB.bg.loadRepoImages(false).then(() => renderBgGrid());    // 后台补齐仓库图
+    WB.bg.loadRepoImages(false).then(() => renderBgGrid()).catch(() => {});    // 后台补齐仓库图
   } else {
     renderBgGrid();
   }

@@ -10,8 +10,8 @@
   --font-hand: "KaiTi", "STKaiti", "Kaiti SC", "楷体", "Songti SC", serif;
 
   --ink: #f2f8f6;
-  --ink-soft: rgba(238, 246, 243, 0.66);
-  --ink-faint: rgba(238, 246, 243, 0.42);
+  --ink-soft: rgba(238, 246, 243, 0.8);
+  --ink-faint: rgba(238, 246, 243, 0.64);
 
   --glass: rgba(13, 29, 32, 0.44);
   --glass-strong: rgba(11, 25, 28, 0.56);
@@ -36,6 +36,20 @@
 
 [hidden] {
   display: none !important;
+}
+
+/* 仅供读屏的文字（h1 等） */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
 }
 
 html,

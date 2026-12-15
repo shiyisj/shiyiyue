@@ -1,5 +1,6 @@
 # 忽略本地预览与工具目录
 .preview/
+.workbuddy/
 .workbuddy-ai/
 
 # 系统 / 编辑器

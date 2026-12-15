@@ -3,22 +3,29 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Welcome</title>
-<meta name="description" content="十一月 · 我的起始页" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self'; connect-src 'self' https://api.github.com https://ipwho.is https://api.ip.sb https://ipinfo.io https://api.bigdatacloud.net https://api.open-meteo.com; manifest-src 'self'; base-uri 'self'; object-src 'none'" />
+<meta name="referrer" content="no-referrer" />
+<title>十一月小站 · 起始页</title>
+<meta name="description" content="十一月 · 我的起始页：时间天气、搜索、常用站点与备忘录" />
 <meta name="theme-color" content="#0b1519" />
 <meta name="robots" content="noindex, nofollow" />
 <meta property="og:type" content="website" />
 <meta property="og:site_name" content="十一月小站" />
-<meta property="og:title" content="Welcome" />
-<meta property="og:description" content="十一月 · 我的起始页" />
+<meta property="og:title" content="十一月小站 · 起始页" />
+<meta property="og:description" content="时间天气、搜索、常用站点与备忘录，一个干净的浏览器起始页。" />
+<meta property="og:url" content="https://shiyisj.github.io/shiyiyue/" />
+<meta property="og:image" content="https://shiyisj.github.io/shiyiyue/assets/img/apple-touch-icon.png" />
 <meta property="og:locale" content="zh_CN" />
 <meta name="twitter:card" content="summary" />
-<meta name="twitter:title" content="Welcome" />
-<meta name="twitter:description" content="十一月 · 我的起始页" />
+<meta name="twitter:title" content="十一月小站 · 起始页" />
+<meta name="twitter:description" content="时间天气、搜索、常用站点与备忘录，一个干净的浏览器起始页。" />
+<meta name="twitter:image" content="https://shiyisj.github.io/shiyiyue/assets/img/apple-touch-icon.png" />
 <link rel="icon" href="assets/img/favicon.png" type="image/png" sizes="128x128" />
 <link rel="apple-touch-icon" href="assets/img/apple-touch-icon.png" />
-<link rel="stylesheet" href="assets/css/style.css?v=20261214a" />
-<link rel="stylesheet" href="assets/css/home.css?v=20261214a" />
+<link rel="manifest" href="manifest.webmanifest" />
+<link rel="preconnect" href="https://favicon.im" crossorigin />
+<link rel="stylesheet" href="assets/css/style.css?v=20261215a" />
+<link rel="stylesheet" href="assets/css/home.css?v=20261215a" />
 </head>
 <body>
 
@@ -27,6 +34,8 @@
 <div class="veil" aria-hidden="true"></div>
 
 <main class="home">
+
+  <h1 class="sr-only">十一月小站</h1>
 
   <header class="topbar">
     <div class="brand">
@@ -41,23 +50,23 @@
       <div class="clock__meta">
         <span id="date">—</span>
         <span class="sep" aria-hidden="true">·</span>
-        <span id="weather">正在定位…</span>
+        <button class="clock__weather" id="weather" type="button">正在定位…</button>
       </div>
     </div>
 
     <form class="search" id="search-form" role="search" autocomplete="off">
       <div class="engine" id="engine-wrap">
-        <button class="engine__btn" id="engine-btn" type="button" aria-haspopup="listbox" aria-expanded="false">
+        <button class="engine__btn" id="engine-btn" type="button" aria-haspopup="listbox" aria-expanded="false" aria-label="切换搜索引擎">
           <span id="engine-label">Bing</span>
           <svg class="engine__chev" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6" /></svg>
         </button>
-        <div class="engine__menu" id="engine-menu" role="listbox" hidden>
-          <button type="button" data-engine="bing" role="option">Bing</button>
-          <button type="button" data-engine="google" role="option">Google</button>
+        <div class="engine__menu" id="engine-menu" role="listbox" aria-label="搜索引擎" hidden>
+          <button type="button" data-engine="bing" role="option" aria-selected="false">Bing</button>
+          <button type="button" data-engine="google" role="option" aria-selected="false">Google</button>
         </div>
       </div>
 
-      <input class="search__input" id="q" type="text" placeholder="搜索，或输入网址" spellcheck="false" autocomplete="off" />
+      <input class="search__input" id="q" type="text" placeholder="搜索，或输入网址" aria-label="搜索或输入网址" spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off" enterkeyhint="search" />
 
       <button class="search__go" type="submit" aria-label="搜索">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h13M12.5 5.5 19 12l-6.5 6.5" /></svg>
@@ -76,7 +85,6 @@
       </header>
       <div class="memo__list" id="memo-list"></div>
     </section>
-
   </div>
 
   <footer class="foot">
@@ -88,7 +96,7 @@
 <!-- 设置面板 -->
 <div class="sheet" id="sheet" hidden>
   <div class="sheet__mask" data-close></div>
-  <aside class="sheet__panel" role="dialog" aria-modal="true" aria-label="设置">
+  <aside class="sheet__panel" role="dialog" aria-modal="true" aria-label="设置" tabindex="-1">
     <header class="sheet__head">
       <h2>设置</h2>
       <button class="icon-btn icon-btn--sm" type="button" data-close aria-label="关闭">
@@ -117,17 +125,17 @@
         <div class="bg-grid" id="bg-grid"></div>
 
         <div class="set__row">
-          <input class="input" id="bg-url" placeholder="粘贴图片链接 https://…" />
+          <input class="input" id="bg-url" type="url" inputmode="url" autocomplete="off" placeholder="粘贴图片链接 https://…" aria-label="图片链接" />
           <button class="btn btn--sm" type="button" id="bg-add-url">添加</button>
         </div>
         <div class="set__row">
           <label class="btn btn--sm btn--ghost set__file">
             上传图片
-            <input type="file" id="bg-file" accept="image/*" hidden />
+            <input type="file" id="bg-file" accept="image/jpeg,image/png,image/webp,image/gif,image/avif" hidden />
           </label>
           <button class="btn btn--sm btn--ghost" type="button" id="bg-refresh">刷新图库</button>
         </div>
-        <p class="set__hint bg-status" id="bg-status" hidden></p>
+        <p class="set__hint bg-status" id="bg-status" role="status" aria-live="polite" hidden></p>
       </section>
 
       <section class="set" id="set-links">
@@ -138,8 +146,8 @@
           <h4 class="link-block__title">学习</h4>
           <div class="link-list" id="link-list-work"></div>
           <div class="set__stack">
-            <input class="input" id="link-name-work" placeholder="名称，如 豆包" />
-            <input class="input" id="link-url-work" placeholder="https://…" />
+            <input class="input" id="link-name-work" type="text" autocomplete="off" placeholder="名称，如 豆包" aria-label="学习板块链接名称" />
+            <input class="input" id="link-url-work" type="url" inputmode="url" autocomplete="off" placeholder="https://…" aria-label="学习板块链接网址" />
             <button class="btn btn--sm" type="button" data-add-group="work">添加到学习</button>
           </div>
         </div>
@@ -148,8 +156,8 @@
           <h4 class="link-block__title">娱乐</h4>
           <div class="link-list" id="link-list-fun"></div>
           <div class="set__stack">
-            <input class="input" id="link-name-fun" placeholder="名称，如 哔哩哔哩" />
-            <input class="input" id="link-url-fun" placeholder="https://…" />
+            <input class="input" id="link-name-fun" type="text" autocomplete="off" placeholder="名称，如 哔哩哔哩" aria-label="娱乐板块链接名称" />
+            <input class="input" id="link-url-fun" type="url" inputmode="url" autocomplete="off" placeholder="https://…" aria-label="娱乐板块链接网址" />
             <button class="btn btn--sm" type="button" data-add-group="fun">添加到娱乐</button>
           </div>
         </div>
@@ -170,7 +178,7 @@
 <!-- 云同步子面板 -->
 <div class="sheet" id="sync-sheet" hidden>
   <div class="sheet__mask" data-sync-close></div>
-  <aside class="sheet__panel" role="dialog" aria-modal="true" aria-label="云同步">
+  <aside class="sheet__panel" role="dialog" aria-modal="true" aria-label="云同步" tabindex="-1">
     <header class="sheet__head">
       <button class="sync-back" type="button" id="sync-back" aria-label="返回设置">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 5-7 7 7 7" /></svg>
@@ -187,17 +195,17 @@
         <h3>备忘录云同步</h3>
         <p class="set__hint">把备忘录加密后存进你的 GitHub 仓库，手机和电脑就能互通。密码只用于加密，不会上传；每台设备只需输一次，之后打开页面自动同步。</p>
         <div class="set__stack">
-          <input class="input" id="sync-repo" placeholder="仓库 owner/repo" />
-          <input class="input" id="sync-branch" placeholder="分支，默认 main" />
-          <input class="input" id="sync-token" type="password" placeholder="GitHub Token（Contents 读写）" />
-          <input class="input" id="sync-password" type="password" placeholder="同步密码（用于加密，两端需一致）" />
+          <input class="input" id="sync-repo" type="text" autocomplete="off" spellcheck="false" placeholder="仓库 owner/repo" aria-label="GitHub 仓库，格式 owner/repo" />
+          <input class="input" id="sync-branch" type="text" autocomplete="off" spellcheck="false" placeholder="分支，默认 main" aria-label="仓库分支，默认 main" />
+          <input class="input" id="sync-token" type="password" autocomplete="off" placeholder="GitHub Token（Contents 读写）" aria-label="GitHub Token" />
+          <input class="input" id="sync-password" type="password" autocomplete="off" placeholder="同步密码（用于加密，两端需一致）" aria-label="同步密码" />
         </div>
         <div class="sync-actions">
           <button class="btn btn--sm" type="button" id="sync-enable">开启同步</button>
           <button class="btn btn--sm btn--ghost" type="button" id="sync-now">立即同步</button>
           <button class="btn btn--sm btn--ghost" type="button" id="sync-off">关闭</button>
         </div>
-        <p class="set__hint sync-status" id="sync-status"></p>
+        <p class="set__hint sync-status" id="sync-status" role="status" aria-live="polite"></p>
         <p class="set__hint sync-device" id="sync-device" hidden><span class="sync-device__dot" aria-hidden="true"></span>本机已记住密钥 · 打开页面自动同步</p>
         <p class="set__hint sync-diag" id="sync-diag" hidden></p>
       </section>
@@ -205,10 +213,10 @@
   </aside>
 </div>
 
-<script src="assets/js/crypto.js?v=20261214a" defer></script>
-<script src="assets/js/bg.js?v=20261214a" defer></script>
-<script src="assets/js/fx.js?v=20261214a" defer></script>
-<script src="assets/js/home.js?v=20261214a" defer></script>
-<script src="assets/js/memo-sync.js?v=20261214a" defer></script>
+<script src="assets/js/crypto.js?v=20261215a" defer></script>
+<script src="assets/js/bg.js?v=20261215a" defer></script>
+<script src="assets/js/fx.js?v=20261215a" defer></script>
+<script src="assets/js/home.js?v=20261215a" defer></script>
+<script src="assets/js/memo-sync.js?v=20261215a" defer></script>
 </body>
 </html>

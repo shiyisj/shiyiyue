@@ -1,0 +1,25 @@
+{
+  "name": "十一月小站",
+  "short_name": "十一月",
+  "description": "十一月 · 我的起始页",
+  "lang": "zh-CN",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#08131a",
+  "theme_color": "#0b1519",
+  "icons": [
+    {
+      "src": "assets/img/favicon.png",
+      "sizes": "128x128",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "assets/img/apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}

@@ -593,11 +593,13 @@
     if (syncSheet) syncSheet.hidden = false;
     document.body.style.overflow = "hidden";
     fillForm();
+    if (window.WB && WB.a11y && WB.a11y.syncModalState) WB.a11y.syncModalState();
   }
   function closeSync(toSettings) {
     if (syncSheet) syncSheet.hidden = true;
     if (toSettings && sheet) sheet.hidden = false;
     if (!toSettings) document.body.style.overflow = "";
+    if (window.WB && WB.a11y && WB.a11y.syncModalState) WB.a11y.syncModalState();
   }
 
   const entry = $("sync-entry");

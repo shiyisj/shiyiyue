@@ -24,18 +24,20 @@
 
   *, *::before, *::after { box-sizing: border-box; }
 
-  html, body { height: 100%; }
+  html, body { min-height: 100%; }
 
   body {
     margin: 0;
-    min-height: 100%;
+    min-height: 100vh;
+    min-height: 100dvh;
     font-family: "Inter", "Segoe UI", -apple-system, BlinkMacSystemFont, "PingFang SC",
       "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", sans-serif;
     color: var(--ink);
     background: #24474b;
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
-    overflow: hidden;
+    overflow-x: hidden;
+    overflow-y: auto;
   }
 
   /* ---------- 背景 ---------- */
@@ -55,6 +57,13 @@
     height: 100%;
     transform: scale(1.2);
     transform-origin: 50% 74%;
+  }
+
+  @media (max-height: 460px) {
+    .nf__code { font-size: 64px; }
+    .nf__back { margin-top: 18px; }
+    .nf__foot { margin-top: 18px; }
+    .nf { justify-content: flex-start; padding-top: 24px; }
   }
 
   .nf__veil {
@@ -78,7 +87,8 @@
   .nf {
     position: relative;
     z-index: 2;
-    min-height: 100%;
+    min-height: 100vh;
+    min-height: 100dvh;
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -248,7 +258,7 @@
   <p class="nf__code" aria-hidden="true">404</p>
   <h1 class="nf__title">这座山上没有这一页</h1>
   <p class="nf__desc">地址可能拼错了，或者这页已经搬走了。</p>
-  <a class="nf__back" id="nf-back" href="/">
+  <a class="nf__back" id="nf-back" href="/shiyiyue/">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
       <path d="m15 5-7 7 7 7" />
     </svg>
